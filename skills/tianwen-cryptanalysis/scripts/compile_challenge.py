@@ -17,10 +17,27 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+SKILL_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _find_repo_root(start: Path) -> Path:
+    """Locate the package root that holds `vendor/tianwen-agent` (see tianwen_ctl)."""
+    override = os.environ.get("TIANWEN_HOME")
+    if override:
+        return Path(override).expanduser().resolve()
+    for candidate in [start, *start.parents]:
+        if (candidate / "vendor" / "tianwen-agent" / "run_tianwen.py").is_file():
+            return candidate
+    return start.parents[2]
+
+
+REPO_ROOT = _find_repo_root(SKILL_ROOT)
 
 REQUIRED_TOP = ("challenge_id", "title", "oracle", "specification_markdown")
 REQUIRED_ORACLE = ("script_path", "parameters", "witness_schema")
@@ -126,7 +143,7 @@ def reject_selftest(oracle_script: Path, parameters: dict[str, Any], python_exe:
     wire protocol a real campaign uses (`/input/spec.json` plus its redirect shim).
     Falling back to a plain subprocess call would silently disagree with production.
     """
-    vendor_root = Path(__file__).resolve().parent.parent.parent / "vendor" / "tianwen-agent"
+    vendor_root = REPO_ROOT / "vendor" / "tianwen-agent"
     if str(vendor_root) not in sys.path:
         sys.path.insert(0, str(vendor_root))
     try:
@@ -186,7 +203,7 @@ def main() -> int:
             print(f"  - {p}", file=sys.stderr)
         return 1
 
-    repo_root = Path(__file__).resolve().parent.parent.parent
+    repo_root = REPO_ROOT
     search_roots = [repo_root / "vendor" / "tianwen-agent", repo_root, draft_path.parent]
     search_roots += [Path(r).expanduser().resolve() for r in args.oracle_root]
 

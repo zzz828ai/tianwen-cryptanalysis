@@ -20,12 +20,26 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
-REPO_ROOT = SKILL_ROOT.parent
+
+
+def _find_repo_root(start: Path) -> Path:
+    """Locate the package root that holds `vendor/tianwen-agent` (see tianwen_ctl)."""
+    override = os.environ.get("TIANWEN_HOME")
+    if override:
+        return Path(override).expanduser().resolve()
+    for candidate in [start, *start.parents]:
+        if (candidate / "vendor" / "tianwen-agent" / "run_tianwen.py").is_file():
+            return candidate
+    return start.parents[2]
+
+
+REPO_ROOT = _find_repo_root(SKILL_ROOT)
 TIANWEN_ROOT = REPO_ROOT / "vendor" / "tianwen-agent"
 
 if str(TIANWEN_ROOT) not in sys.path:

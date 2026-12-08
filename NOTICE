@@ -12,7 +12,7 @@
   IACR ePrint 2026/2965
 
 No source files were modified. The only additions are the virtual environment created by
-`skill/scripts/tianwen_ctl.py install` (git-ignored) and this documentation.
+`skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py install` (git-ignored) and this documentation.
 
 Optional runtime dependencies installed into that environment: `httpx` (BSD-3-Clause),
 and with `--scientific`, `numpy`, `scipy`, `z3-solver`, `python-sat` — each under its own

@@ -53,7 +53,7 @@ with them. Read `references/challenge-authoring.md` for the field-by-field contr
 ### 1. Check the environment
 
 ```bash
-python skill/scripts/tianwen_ctl.py doctor
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py doctor
 ```
 
 This reports interpreter version, whether the vendored source is present, whether the
@@ -64,8 +64,8 @@ anything that fails before spending a model call.
 Install or repair the environment:
 
 ```bash
-python skill/scripts/tianwen_ctl.py install              # core only
-python skill/scripts/tianwen_ctl.py install --scientific # + numpy/scipy/z3/pysat
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py install              # core only
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py install --scientific # + numpy/scipy/z3/pysat
 ```
 
 ### 2. Compile the challenge
@@ -73,7 +73,7 @@ python skill/scripts/tianwen_ctl.py install --scientific # + numpy/scipy/z3/pysa
 Write a draft JSON, then let the compiler pin the oracle and fill in defaults:
 
 ```bash
-python skill/scripts/compile_challenge.py draft.json -o challenge.json --verify-oracle
+python skills/tianwen-cryptanalysis/scripts/compile_challenge.py draft.json -o challenge.json --verify-oracle
 ```
 
 The compiler computes the oracle's SHA-256 (never hand-write it), resolves the script
@@ -81,11 +81,14 @@ path, merges Tianwen's safe-by-default `team` block, and with `--verify-oracle` 
 oracle rejects an empty witness. That last check is not ceremonial: an oracle that
 accepts `{}` will certify fabricated results.
 
-> **Known upstream defect.** The three bundled configs under
-> `vendor/tianwen-agent/configs/challenges/` ship a stale digest (`33945f92…`) against an
-> oracle that now hashes to `73579a4a…`. Running them verbatim fails integrity checking
-> before the campaign starts. Always compile a challenge through the script above rather
-> than passing a bundled config straight to `run`.
+> **Line endings are part of the digest.** The pinned SHA-256 is computed over the oracle's
+> exact bytes, and the upstream oracle is committed with LF. A Windows checkout that
+> rewrites it to CRLF silently produces `73579a4a…` instead of the correct `33945f92…`,
+> and every evaluation then fails with a digest mismatch that looks like upstream breakage.
+> If you see that error, run `git ls-files --eol <oracle>` before suspecting the config:
+> this repo pins `vendor/tianwen-agent/**` as `-text` for exactly this reason. Compiling
+> through the script below always records the digest of the bytes actually on disk, so it
+> stays correct either way.
 
 ### 3. Prove the challenge is solvable
 
@@ -95,8 +98,8 @@ independently, agents will solve the wrong instance and every submission will be
 forever, with no diagnostic explaining why.
 
 ```bash
-python skill/scripts/preflight_challenge.py challenge.json --witness '{"key_hex":"a73d"}'
-python skill/scripts/preflight_challenge.py challenge.json --stage 0 --witness '{"key_hex":"5a3c"}'
+python skills/tianwen-cryptanalysis/scripts/preflight_challenge.py challenge.json --witness '{"key_hex":"a73d"}'
+python skills/tianwen-cryptanalysis/scripts/preflight_challenge.py challenge.json --stage 0 --witness '{"key_hex":"5a3c"}'
 ```
 
 Feed it the answer you know is correct. `ACCEPTED` means the spec and oracle agree and the
@@ -113,7 +116,7 @@ assume they match.
 ```bash
 export ZHIPU_API_KEY='...'   # or whichever api_key_env your model profile names
 
-python skill/scripts/tianwen_ctl.py run --challenge challenge.json --background
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py run --challenge challenge.json --background
 ```
 
 Useful overrides: `--max-calls`, `--max-tools`, `--parallel`, `--guidance "..."`.
@@ -123,8 +126,8 @@ Add `--allow-shell` only on a trusted machine where solver code must execute, an
 ### 5. Monitor without burning context
 
 ```bash
-python skill/scripts/tianwen_ctl.py status --follow
-python skill/scripts/tianwen_ctl.py status <campaign_id> --json
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py status --follow
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py status <campaign_id> --json
 ```
 
 `status` reads the SQLite ledger directly, so it costs no model calls. Use `--json` when
@@ -134,7 +137,7 @@ you need to branch on values programmatically. Terminal states: `solved`,
 Steer a running campaign without restarting it:
 
 ```bash
-python skill/scripts/tianwen_ctl.py post <campaign_id> "@lead pivot to algebraic elimination"
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py post <campaign_id> "@lead pivot to algebraic elimination"
 ```
 
 Guidance lands on the shared board and wakes the lead, which relays it to subagents.
@@ -142,7 +145,7 @@ Guidance lands on the shared board and wakes the lead, which relays it to subage
 ### 6. Export the evidence
 
 ```bash
-python skill/scripts/tianwen_ctl.py report <campaign_id> -o results/report.md
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py report <campaign_id> -o results/report.md
 ```
 
 The report states the pinned oracle, its digest, the target parameters, per-agent effort,
@@ -151,7 +154,7 @@ every verifier receipt, and an explicit scope statement. This is the artifact to
 ### 7. Optionally watch the console
 
 ```bash
-python skill/scripts/tianwen_ctl.py serve --port 8798
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py serve --port 8798
 ```
 
 Serves Tianwen's Web Console on the loopback interface for a live board view.

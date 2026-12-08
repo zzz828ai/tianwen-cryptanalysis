@@ -36,7 +36,25 @@ from pathlib import Path
 from typing import Any
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
-REPO_ROOT = SKILL_ROOT.parent
+
+
+def _find_repo_root(start: Path) -> Path:
+    """Locate the package root that holds `vendor/tianwen-agent`.
+
+    The skill sits at <root>/skills/<name>/scripts, but it may also be installed
+    flattened into a skills directory. Walking up avoids hard-coding a depth that
+    breaks whenever the layout changes, and TIANWEN_HOME overrides it outright.
+    """
+    override = os.environ.get("TIANWEN_HOME")
+    if override:
+        return Path(override).expanduser().resolve()
+    for candidate in [start, *start.parents]:
+        if (candidate / "vendor" / "tianwen-agent" / "run_tianwen.py").is_file():
+            return candidate
+    return start.parents[2]
+
+
+REPO_ROOT = _find_repo_root(SKILL_ROOT)
 TIANWEN_ROOT = REPO_ROOT / "vendor" / "tianwen-agent"
 VENV_DIR = TIANWEN_ROOT / ".venv"
 
@@ -223,7 +241,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     elif not key_set:
         next_step = f"Environment is ready. Set the model key: export {key_env}=..."
     else:
-        next_step = "Ready. Run a campaign: python skill/scripts/tianwen_ctl.py run --challenge <config.json>"
+        next_step = "Ready. Run a campaign: python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py run --challenge <config.json>"
 
     payload = {
         "ready": ok and key_set,
@@ -292,7 +310,7 @@ def prepare_challenge(args: argparse.Namespace, py: Path) -> Path:
         raise SystemExit(
             f"{src.name} has no oracle.sha256.\n"
             "Compile it first so the oracle is pinned:\n"
-            f"  python skill/scripts/compile_challenge.py {src} -o challenge.json --verify-oracle"
+            f"  python skills/tianwen-cryptanalysis/scripts/compile_challenge.py {src} -o challenge.json --verify-oracle"
         )
 
     team = dict(spec.get("team") or {})

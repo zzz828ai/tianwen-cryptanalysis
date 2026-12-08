@@ -1,0 +1,37 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "tianwen-cryptanalysis",
+  "version": "1.0.0",
+  "description": "Oracle-certified cryptanalysis campaigns with Tianwen Agent, bundled with a pinned-verifier toolchain.",
+  "author": {
+    "name": "zzz828ai",
+    "url": "https://github.com/zzz828ai"
+  },
+  "homepage": "https://dayancryptolab.github.io/WishfulCryptanalysis/",
+  "repository": "https://github.com/zzz828ai/tianwen-cryptanalysis",
+  "license": "Noncommercial (see LICENSE and NOTICE)",
+  "keywords": [
+    "cryptanalysis",
+    "post-quantum",
+    "lattice",
+    "lwe",
+    "multi-agent",
+    "tianwen",
+    "verification"
+  ],
+  "extensions": {
+    "ai.workbuddy": {
+      "schemaVersion": "1.0.0",
+      "display": {
+        "displayName": {
+          "zh": "天问密码分析",
+          "en": "Tianwen Cryptanalysis"
+        },
+        "description": {
+          "zh": "把天问智能体封装成可复用的密码分析工作流：编译挑战并锁定验证器摘要，多智能体协同求解，导出可审计的认证报告。",
+          "en": "Wrap Tianwen Agent into a reusable cryptanalysis workflow: compile challenges with pinned verifier digests, run multi-agent searches, and export auditable certification reports."
+        }
+      }
+    }
+  }
+}

@@ -22,7 +22,8 @@ SOFTWARE.
 
 ---
 
-This MIT licence covers the contents of `skill/` only.
+This MIT licence covers the plugin itself — the manifest, `ai.workbuddy/`,
+and `skills/` — but not the vendored engine.
 
 The vendored engine at `vendor/tianwen-agent/` is distributed under the
 Tianwen-Agent Noncommercial License, Copyright (c) 2026 Tianwen-Agent
