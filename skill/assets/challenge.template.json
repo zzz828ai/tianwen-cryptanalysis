@@ -1,0 +1,65 @@
+{
+  "challenge_id": "toy_spn_key_recovery",
+  "title": "Toy SPN: 16-bit key recovery (2 rounds warmup, 3 rounds target)",
+  "target_complexity": "Sub-exhaustive key recovery strictly below 2^12 operations (vs 2^16 brute force), certified by verify_oracle",
+  "target_complexity_short": "< 2^12",
+  "oracle": {
+    "script_path": "oracles/toy_crypto_suite_oracle.py",
+    "parameters": {
+      "family": "toy_spn_key_recovery",
+      "rounds": 3
+    },
+    "witness_schema": {
+      "key_hex": "4-character lowercase hex string of the recovered 16-bit master key, e.g. '3f7a'"
+    }
+  },
+  "curriculum": {
+    "enabled": true,
+    "stages": [
+      {
+        "id": "stage_2r",
+        "label": "2-round warmup",
+        "oracle_parameters": {
+          "family": "toy_spn_key_recovery",
+          "rounds": 2
+        },
+        "max_model_calls_share": 0.35,
+        "goal_note": "Recover the 2-round 16-bit master key from the four known plaintext-ciphertext pairs, decompose by nibble, and certify via verify_oracle."
+      },
+      {
+        "id": "stage_3r",
+        "label": "3-round target",
+        "oracle_parameters": {
+          "family": "toy_spn_key_recovery",
+          "rounds": 3
+        },
+        "is_final": true,
+        "goal_note": "Recover the 3-round 16-bit master key strictly below exhaustive search (under 2^12 operations) and certify via verify_oracle."
+      }
+    ]
+  },
+  "specification_markdown": "# Toy SPN key recovery\n\n## Cipher\n\nState is a 16-bit word `st` split into four 4-bit nibbles, LSB first:\n`n0 = st & 0xF`, `n1 = (st >> 4) & 0xF`, `n2 = (st >> 8) & 0xF`, `n3 = (st >> 12) & 0xF`.\n\n**S-box** applied to all four nibbles in parallel (`SBOX4`):\n`[0xC, 0x5, 0x6, 0xB, 0x9, 0x0, 0xA, 0xD, 0x3, 0xE, 0xF, 0x8, 0x4, 0x7, 0x1, 0x2]`\n\n**Bit permutation** `PERM16`, with LSB = bit 0: bit `i` moves to position `PERM16[i]`:\n`[0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15]`\n\n**Key schedule** from a 16-bit master key, round key `r` for `0 <= r <= rounds`:\n`rk(r) = (((master_key << (5*r)) | (master_key >> (16 - ((5*r) % 16)))) & 0xFFFF) ^ ((0x1111 * r) & 0xFFFF)`\n\n**Round function** for `r = 0 .. rounds-1`: `st ^= rk(r)`, then `st = SBOX4 layer(st)`,\nand when `r < rounds-1`, `st = PERM16 layer(st)`. Final whitening: `ct = st ^ rk(rounds)`.\n\n## Known plaintext-ciphertext pairs\n\nWarmup, `rounds = 2`:\n`('0123','8a79') ('4567','423c') ('89ab','b497') ('cdef','e02d')`\n\nTarget, `rounds = 3`:\n`('0123','3cf0') ('4567','00db') ('89ab','982a') ('cdef','7cc6')`\n\n## Goal\n\nRecover the 16-bit master key and submit `{\"key_hex\": \"<4 lowercase hex chars>\"}` to\n`verify_oracle`. The key must reproduce every known pair exactly. A witness is accepted\nonly for the round count it was verified against.\n\n## Constraints\n\nLocal command execution is disabled by default in this example. Dependencies for a\nsolver may be absent; prefer deriving the key analytically from the nibble structure\nbefore assuming you can run code.\n",
+  "compute": {
+    "local": {
+      "description": "Local control plane only.",
+      "max_threads_hint": 2,
+      "max_shell_rss_gb": 4,
+      "max_concurrent_solvers": 2
+    },
+    "remote_nodes": []
+  },
+  "team": {
+    "orchestration": "lead",
+    "lead_model": "glm",
+    "lead_max_turns_per_wake": 12,
+    "lead_max_empty_wakes": 2,
+    "max_active_subagents": 5,
+    "parallel": 3,
+    "max_model_calls": 120,
+    "max_tool_calls": 350,
+    "max_wall_seconds": 3600,
+    "phase1_quiet_initial_wake": true,
+    "enable_shell": false,
+    "enable_web_search": false
+  }
+}

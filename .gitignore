@@ -1,0 +1,26 @@
+# Environment
+.venv/
+vendor/tianwen-agent/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Campaign state — never commit ledgers or workspaces
+runs/
+data/
+*.sqlite3
+*.sqlite3-journal
+*.log
+
+# Secrets
+.env
+.env.*
+*.key
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

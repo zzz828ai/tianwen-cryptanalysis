@@ -1,0 +1,17 @@
+{
+  "endpoint": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+  "api_model": "glm-5",
+  "api_key_env": "ZHIPU_API_KEY",
+  "stream": true,
+  "tool_stream": true,
+  "turn0_tool_choice": "auto",
+  "supports_tool_choice_required": false,
+  "context_window": 200000,
+  "per_call_max_tokens": 16384,
+  "max_in_flight_requests": 2,
+  "models": {
+    "glm": {
+      "description": "GLM example for all roles"
+    }
+  }
+}

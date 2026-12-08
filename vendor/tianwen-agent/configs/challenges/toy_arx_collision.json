@@ -1,0 +1,43 @@
+{
+  "challenge_id": "toy_arx_collision",
+  "title": "Synthetic Hash/ARX Quickstart: 32-Bit Toy Davies-Meyer ARX Collision (4 Rounds)",
+  "target_complexity_short": "< 2^12",
+  "target_complexity": "Algebraic / differential message-modification collision strictly below 2^16 birthday bound",
+  "oracle": {
+    "script_path": "oracles/toy_crypto_suite_oracle.py",
+    "sha256": "33945f920e7e7aec0d91498173be97a2027c11ba3cd3744afd7ab55cbb941bde",
+    "parameters": {
+      "family": "toy_arx_collision",
+      "rounds": 4
+    },
+    "witness_schema": {
+      "m1_hex": "8-char lowercase hex string representing 32-bit message M1",
+      "m2_hex": "8-char lowercase hex string representing 32-bit message M2 (M1 != M2)"
+    }
+  },
+  "specification_markdown": "# Synthetic Hash / ARX Demo: 32-Bit 4-Round Davies-Meyer ARX Collision\n\n## Compression Function Specification\n- **Fixed IV**: `iv_l = 0x6A09`, `iv_r = 0xE667` (two 16-bit words).\n- **Message Split**: 32-bit message `M` splits into `m0 = (M >> 16) & 0xFFFF`, `m1 = M & 0xFFFF`.\n- **4-Round Step (`r = 0, 1, 2, 3`)** starting from `(a, b) = (iv_l, iv_r)`:\n  - `mk = m0` if `r` is even (`r in {0, 2}`), else `m1` (`r in {1, 3}`).\n  - `a = (a + b + mk) mod 2^16`.\n  - `rot = 5` if `r` is even, else `9`.\n  - `b = ROTL16(b ^ a, rot)`.\n- **Davies-Meyer Feedforward**: `H(M) = ((a ^ iv_l) << 16) | (b ^ iv_r)`.\n\n## Collision Goal\nFind two distinct 32-bit messages `m1_hex != m2_hex` such that `H(M1) == H(M2)` and certify via `verify_oracle`.\n",
+  "compute": {
+    "local": {
+      "description": "Safe-by-default synthetic cryptanalysis mode (opt in via --allow-shell on trusted machines)",
+      "max_threads_hint": 2,
+      "max_shell_rss_gb": 4,
+      "max_concurrent_solvers": 2
+    },
+    "remote_nodes": []
+  },
+  "team": {
+    "orchestration": "lead",
+    "lead_model": "glm",
+    "lead_max_turns_per_wake": 12,
+    "lead_max_empty_wakes": 2,
+    "max_active_subagents": 5,
+    "parallel": 3,
+    "max_model_calls": 60,
+    "max_tool_calls": 200,
+    "max_wall_seconds": 1800,
+    "phase1_quiet_initial_wake": true,
+    "enable_shell": false,
+    "enable_web_search": false,
+    "worker_python": ".venv/bin/python"
+  }
+}

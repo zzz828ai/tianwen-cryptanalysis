@@ -1,0 +1,36 @@
+# Attribution
+
+## Vendored engine
+
+`vendor/tianwen-agent/` is an unmodified copy of **Tianwen Agent v1.0.0** from:
+
+- Repository: <https://github.com/DayanCryptoLab/WishfulCryptanalysis>
+- Path upstream: `tianwen-agent/`
+- License: Tianwen-Agent Noncommercial License, Copyright (c) 2026 Tianwen-Agent
+  Contributors — preserved verbatim at `vendor/tianwen-agent/LICENSE`
+- Corresponding paper: *Do Alice and Bob Dream of the Oracle? Wishful Cryptanalysis*,
+  IACR ePrint 2026/2965
+
+No source files were modified. The only additions are the virtual environment created by
+`skill/scripts/tianwen_ctl.py install` (git-ignored) and this documentation.
+
+Optional runtime dependencies installed into that environment: `httpx` (BSD-3-Clause),
+and with `--scientific`, `numpy`, `scipy`, `z3-solver`, `python-sat` — each under its own
+license.
+
+## Research group
+
+Dayan (大衍) Cryptography Lab, Tsinghua University.
+Project site: <https://dayancryptolab.github.io/WishfulCryptanalysis/>
+
+## This skill
+
+The `skill/` directory — the workflow contract, the three operator scripts, and the four
+reference documents — is original work released under MIT. It wraps the engine's public
+CLI and ledger format; it does not alter engine behaviour.
+
+## Third-party notices in the upstream project
+
+The upstream Keccak verifier uses KeccakTools at commit `3473478` under its CC0 notices,
+with a C++17 compatibility change for the sponge-state buffer. See the upstream repository
+for the full notice set.

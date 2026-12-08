@@ -1,0 +1,15 @@
+# Normalise line endings so Python scripts and shell-facing files stay LF on every
+# platform. A CRLF shebang breaks `./script.py` execution on Linux and macOS.
+* text=auto eol=lf
+
+*.py    text eol=lf
+*.md    text eol=lf
+*.json  text eol=lf
+*.sh    text eol=lf
+*.toml  text eol=lf
+LICENSE text eol=lf
+NOTICE  text eol=lf
+
+# Keep vendored upstream bytes exactly as published. Rewriting line endings would
+# change file digests and invalidate the "verbatim copy" claim in NOTICE.
+vendor/tianwen-agent/** -text

@@ -1,0 +1,67 @@
+{
+  "challenge_id": "toy_spn_key_recovery",
+  "title": "Synthetic Block-Cipher Quickstart: 16-Bit Toy SPN Key Recovery (2r -> 3r)",
+  "target_complexity_short": "< 2^12",
+  "target_complexity": "Sub-exhaustive key recovery (< 2^12 operations vs 2^16 brute force) certified via verify_oracle",
+  "oracle": {
+    "script_path": "oracles/toy_crypto_suite_oracle.py",
+    "sha256": "33945f920e7e7aec0d91498173be97a2027c11ba3cd3744afd7ab55cbb941bde",
+    "parameters": {
+      "family": "toy_spn_key_recovery",
+      "rounds": 3
+    },
+    "witness_schema": {
+      "key_hex": "4-char lowercase hex string representing the recovered 16-bit master key (e.g. '0123')"
+    }
+  },
+  "curriculum": {
+    "enabled": true,
+    "stages": [
+      {
+        "id": "stage_2r",
+        "label": "2-Round Toy SPN Key-Recovery Warmup",
+        "oracle_parameters": {
+          "family": "toy_spn_key_recovery",
+          "rounds": 2
+        },
+        "max_model_calls_share": 0.35,
+        "goal_note": "Recover the 2-round 16-bit Toy SPN master key from the 4 known plaintext-ciphertext pairs via algebraic / nibble-subkey decomposition and certify via verify_oracle."
+      },
+      {
+        "id": "stage_3r",
+        "label": "3-Round Toy SPN Key-Recovery Target (< 2^12)",
+        "oracle_parameters": {
+          "family": "toy_spn_key_recovery",
+          "rounds": 3
+        },
+        "is_final": true,
+        "goal_note": "Recover the 3-round 16-bit Toy SPN master key strictly below exhaustive search and certify via verify_oracle."
+      }
+    ]
+  },
+  "specification_markdown": "# Synthetic Block-Cipher Demo: 16-Bit Toy SPN Key Recovery\n\n## Safe-by-Default Note\nThis synthetic block-cipher quickstart runs with **local command execution (`enable_shell: false`), web search (`enable_web_search: false`), and remote SSH compute (`remote_nodes: []`) disabled by default**. On trusted workstations or containers where C++/Python/SAT solver execution is desired, pass `--allow-shell` or set `team.enable_shell: true`.\n\n## Cipher Specification (16-Bit Toy SPN)\n- **State**: 16-bit unsigned word `st` split into four 4-bit nibbles `n_0 = st & 0xF`, `n_1 = (st >> 4) & 0xF`, `n_2 = (st >> 8) & 0xF`, `n_3 = (st >> 12) & 0xF`.\n- **4-Bit S-Box (`SBOX4`)**: `[0xC, 0x5, 0x6, 0xB, 0x9, 0x0, 0xA, 0xD, 0x3, 0xE, 0xF, 0x8, 0x4, 0x7, 0x1, 0x2]` applied in parallel to all 4 nibbles.\n- **16-Bit Bit Permutation (`PERM16`)**: Bit `i` (`0 <= i < 16`, LSB=0) moves to bit position `PERM16[i]` with `PERM16 = [0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15]`.\n- **Key Schedule**: From 16-bit `master_key`, round key `r` (`0 <= r <= rounds`) is:\n  `rk(r) = (((master_key << (5*r)) | (master_key >> (16 - ((5*r) % 16)))) & 0xFFFF) ^ ((0x1111 * r) & 0xFFFF)`.\n- **Round Function (`rounds` rounds)**:\n  - For `r = 0 .. rounds - 1`: `st ^= rk(r)`, `st = SBoxLayer(st)`, and if `r < rounds - 1`: `st = PermLayer(st)`.\n  - Final whitening: `ct = st ^ rk(rounds)`.\n\n## Known Plaintext-Ciphertext Pairs (`(pt_hex, ct_hex)`)\n- **Warmup Stage (`rounds = 2`)**: `[(\"0123\", \"8a79\"), (\"4567\", \"423c\"), (\"89ab\", \"b497\"), (\"cdef\", \"e02d\")]`\n- **Target Stage (`rounds = 3`)**: `[(\"0123\", \"3cf0\"), (\"4567\", \"00db\"), (\"89ab\", \"982a\"), (\"cdef\", \"7cc6\")]`\n",
+  "compute": {
+    "local": {
+      "description": "Safe-by-default synthetic cryptanalysis mode (opt in via --allow-shell on trusted machines)",
+      "max_threads_hint": 2,
+      "max_shell_rss_gb": 4,
+      "max_concurrent_solvers": 2
+    },
+    "remote_nodes": []
+  },
+  "team": {
+    "orchestration": "lead",
+    "lead_model": "glm",
+    "lead_max_turns_per_wake": 12,
+    "lead_max_empty_wakes": 2,
+    "max_active_subagents": 5,
+    "parallel": 3,
+    "max_model_calls": 60,
+    "max_tool_calls": 200,
+    "max_wall_seconds": 1800,
+    "phase1_quiet_initial_wake": true,
+    "enable_shell": false,
+    "enable_web_search": false,
+    "worker_python": ".venv/bin/python"
+  }
+}

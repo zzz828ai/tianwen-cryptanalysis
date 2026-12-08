@@ -1,0 +1,190 @@
+---
+name: tianwen-cryptanalysis
+description: Runs oracle-certified cryptanalysis campaigns with Tianwen Agent, including post-quantum targets such as LWE and lattice instances, plus block-cipher, hash and ARX challenges. Use when asked to attack or evaluate reduced-round AES, Keccak, RIPEMD-128 or LWE problems, to design a challenge specification with acceptance criteria, to drive a multi-agent search with a pinned verifier, or to verify cryptanalytic claims before publishing them. Covers environment setup, challenge compilation, campaign orchestration, progress monitoring, resumption, and export of verification reports.
+agent_created: true
+---
+
+# Tianwen Cryptanalysis
+
+Run cryptanalytic searches that end in a verifier decision, not a narrative. This skill
+drives **Tianwen Agent (天问)**, the multi-agent cryptanalysis engine released with
+*Wishful Cryptanalysis* (IACR ePrint 2026/2965): an event-driven `@lead` orchestrator
+spawns specialised subagents, a SHA-256-pinned oracle certifies or rejects every
+candidate, and four hard-capped memory files carry verified knowledge across waves.
+
+The design point that matters: **nothing counts as a result until the oracle says so.**
+Treat every intermediate claim as a hypothesis.
+
+## When to use this skill
+
+- Attacking a reduced-round primitive (AES-MMO/DM, Keccak, RIPEMD-128) or a lattice /
+  LWE instance and needing an auditable record of what passed.
+- Turning a research idea into a runnable challenge: spec, acceptance criteria,
+  oracle, budget, curriculum ladder.
+- Re-checking a third-party cryptanalytic claim by rebuilding its verification path.
+- Teaching or demonstrating differential, algebraic, SAT/SMT or lattice attack workflows.
+
+Do **not** use it for production cryptographic implementation, key management, or any
+commercial deployment. The vendored engine is noncommercial-licensed — see
+`references/licensing-and-scope.md`.
+
+## Operating principles
+
+1. **The oracle is the only judge.** A campaign is `solved` only when `oracle_passed` is
+   true. A convincing write-up with no receipt is a failed campaign.
+2. **Scope every claim to its instance.** A verified witness proves one instance at
+   specific parameters. Never generalise it to "the primitive is broken".
+3. **Spend budget deliberately.** Model calls are the scarce resource. Warm up on a
+   smaller parameter set before attacking the final target.
+4. **Keep negative results.** Falsified tracks belong in `memory/GRAVEYARD.md`; they stop
+   the next wave from re-walking the same dead end.
+5. **Stay safe by default.** Shell execution, web access and remote compute are off
+   unless explicitly enabled. Enable them only on machines you control.
+
+## Workflow
+
+### 0. Establish the target
+
+Pin down, before writing anything: the primitive, the exact parameter set (rounds, width,
+dimensions, modulus, error bound), the attack goal, and the complexity bar that counts as
+a win. If the user cannot state the acceptance criterion, the first task is to derive it
+with them. Read `references/challenge-authoring.md` for the field-by-field contract.
+
+### 1. Check the environment
+
+```bash
+python skill/scripts/tianwen_ctl.py doctor
+```
+
+This reports interpreter version, whether the vendored source is present, whether the
+environment is installed, whether the scientific stack (numpy/scipy/z3/pysat) is
+available, the C++ compiler, the model API key, and the oracle inventory. Resolve
+anything that fails before spending a model call.
+
+Install or repair the environment:
+
+```bash
+python skill/scripts/tianwen_ctl.py install              # core only
+python skill/scripts/tianwen_ctl.py install --scientific # + numpy/scipy/z3/pysat
+```
+
+### 2. Compile the challenge
+
+Write a draft JSON, then let the compiler pin the oracle and fill in defaults:
+
+```bash
+python skill/scripts/compile_challenge.py draft.json -o challenge.json --verify-oracle
+```
+
+The compiler computes the oracle's SHA-256 (never hand-write it), resolves the script
+path, merges Tianwen's safe-by-default `team` block, and with `--verify-oracle` proves the
+oracle rejects an empty witness. That last check is not ceremonial: an oracle that
+accepts `{}` will certify fabricated results.
+
+> **Known upstream defect.** The three bundled configs under
+> `vendor/tianwen-agent/configs/challenges/` ship a stale digest (`33945f92…`) against an
+> oracle that now hashes to `73579a4a…`. Running them verbatim fails integrity checking
+> before the campaign starts. Always compile a challenge through the script above rather
+> than passing a bundled config straight to `run`.
+
+### 3. Prove the challenge is solvable
+
+Do not skip this. A pinned oracle **ignores your specification** and recomputes expected
+outputs from its own internal ground truth. If your spec's test vectors were written
+independently, agents will solve the wrong instance and every submission will be rejected
+forever, with no diagnostic explaining why.
+
+```bash
+python skill/scripts/preflight_challenge.py challenge.json --witness '{"key_hex":"a73d"}'
+python skill/scripts/preflight_challenge.py challenge.json --stage 0 --witness '{"key_hex":"5a3c"}'
+```
+
+Feed it the answer you know is correct. `ACCEPTED` means the spec and oracle agree and the
+target is reachable. `REJECTED` means the two disagree — fix the spec before launching.
+Costs one oracle call and zero model calls. For a curriculum, test each stage with
+`--stage`, since a warmup witness legitimately fails the final target.
+
+To obtain ground truth for a bundled suite, read the oracle script and reproduce how it
+derives its key, then print the reachable vectors. Never copy vectors from a README and
+assume they match.
+
+### 4. Launch the campaign
+
+```bash
+export ZHIPU_API_KEY='...'   # or whichever api_key_env your model profile names
+
+python skill/scripts/tianwen_ctl.py run --challenge challenge.json --background
+```
+
+Useful overrides: `--max-calls`, `--max-tools`, `--parallel`, `--guidance "..."`.
+Add `--allow-shell` only on a trusted machine where solver code must execute, and
+`--enable-web` only when literature search is genuinely needed.
+
+### 5. Monitor without burning context
+
+```bash
+python skill/scripts/tianwen_ctl.py status --follow
+python skill/scripts/tianwen_ctl.py status <campaign_id> --json
+```
+
+`status` reads the SQLite ledger directly, so it costs no model calls. Use `--json` when
+you need to branch on values programmatically. Terminal states: `solved`,
+`idle_converged`, `budget_exhausted`, `stopped`.
+
+Steer a running campaign without restarting it:
+
+```bash
+python skill/scripts/tianwen_ctl.py post <campaign_id> "@lead pivot to algebraic elimination"
+```
+
+Guidance lands on the shared board and wakes the lead, which relays it to subagents.
+
+### 6. Export the evidence
+
+```bash
+python skill/scripts/tianwen_ctl.py report <campaign_id> -o results/report.md
+```
+
+The report states the pinned oracle, its digest, the target parameters, per-agent effort,
+every verifier receipt, and an explicit scope statement. This is the artifact to cite.
+
+### 7. Optionally watch the console
+
+```bash
+python skill/scripts/tianwen_ctl.py serve --port 8798
+```
+
+Serves Tianwen's Web Console on the loopback interface for a live board view.
+
+## Reading the internals
+
+Consult `references/architecture.md` when you need to reason about orchestration
+semantics: wake scheduling and anti-starvation, the four-layer memory contract,
+isolation modes (`standard` / `zero_import` / `clean_room`), curriculum ladders, and the
+exact tool surface agents get.
+
+Consult `references/challenge-authoring.md` when writing a spec: required fields, the
+oracle wire protocol, witness schema design, budget sizing, and complexity-bar language.
+
+For the research context — what Wishful Cryptanalysis actually claims, and why
+"wishful" thinking about the oracle is the methodological core — see
+`references/research-context.md`.
+
+## Failure modes and what they mean
+
+| Symptom | Cause | Action |
+| --- | --- | --- |
+| `Pinned oracle SHA-256 mismatch` | stale digest in a config | recompile with `compile_challenge.py` |
+| `Missing API key` | `api_key_env` unset | export it; never commit it |
+| `budget_exhausted` on `max_model_calls` | target needs more search | resume with `--add-calls`, or split into a curriculum |
+| `idle_converged`, `oracle_passed=0` | team stalled without a win | post guidance, or resume with a different framing |
+| `network_outage` / `quota_exhausted` | transport or quota failure | the ledger preserves the wake queue; resume later |
+| Oracle always rejects | witness schema disagrees with oracle | read the oracle's rejection reasons in the receipts |
+
+## Guardrails
+
+- Never report a campaign as successful without a passing oracle receipt.
+- Never present a witness from an unverified run as a finding.
+- Never commit API keys, `runs/`, `.venv/`, or `*.sqlite3`.
+- Never enable `--allow-shell` on a shared or untrusted host.
+- Respect the noncommercial licence; do not repackage the engine for commercial use.

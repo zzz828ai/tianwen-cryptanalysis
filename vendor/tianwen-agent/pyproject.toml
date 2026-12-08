@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tianwen-agent"
+version = "1.0.0"
+description = "Tianwen-Agent: General-Purpose Dynamic Multi-Agent Cryptanalysis Engine"
+readme = "README.md"
+license = "LicenseRef-Tianwen-Noncommercial"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+scientific = [
+    "numpy",
+    "scipy",
+    "z3-solver",
+    "python-sat",
+]
+
+[project.scripts]
+tianwen = "run_tianwen:main"
+
+[tool.setuptools]
+py-modules = ["run_tianwen"]
+
+[tool.setuptools.packages.find]
+include = ["tianwen_agent*"]
+
+[tool.setuptools.package-data]
+tianwen_agent = ["skills/*/SKILL.md"]
