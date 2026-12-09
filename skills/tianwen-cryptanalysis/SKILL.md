@@ -158,10 +158,13 @@ team wakes. Both are cheaper than a fresh run at the same budget.
 
 ```bash
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py report <campaign_id> -o results/report.md
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py report <campaign_id> --json -o results/report.json
 ```
 
 The report states the pinned oracle, its digest, the target parameters, per-agent effort,
-every verifier receipt, and an explicit scope statement. This is the artifact to cite.
+every verifier receipt, and an explicit scope statement. This is the artifact to cite. With
+`--json` the same data is written as machine-readable JSON, which is what you want when
+another tool has to read the receipts rather than a human.
 
 ### 7. Optionally watch the console
 

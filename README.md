@@ -21,7 +21,7 @@
 - 跑起来之后怎么在不消耗上下文的前提下看进度；
 - 结论怎么导出成一份能引用的证据，而不是一段自述。
 
-插件把这条链路做成 9 个子命令 + 2 个辅助脚本，全部可脚本化、可用 `--json` 取结果。
+插件把这条链路做成 10 个子命令 + 2 个辅助脚本，全部可脚本化、可用 `--json` 取结果。
 
 ## 能力
 
@@ -145,7 +145,7 @@ skills/tianwen-cryptanalysis/
 │   ├── research-context.md       方法声称什么、不声称什么
 │   └── licensing-and-scope.md    两套许可与合规边界
 └── scripts/
-    ├── tianwen_ctl.py            9 个子命令的操作面
+    ├── tianwen_ctl.py            10 个子命令的操作面
     ├── compile_challenge.py      草稿 → 钉死、校验过的挑战
     └── preflight_challenge.py    用已知答案证明可解
 vendor/tianwen-agent/             逐字节复制的上游引擎（非商业许可）
