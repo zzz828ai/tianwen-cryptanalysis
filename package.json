@@ -13,7 +13,12 @@
     "cordis.patch.yml",
     "skills",
     "assets",
-    "vendor"
+    "vendor",
+    "NOTICE",
+    "!**/__pycache__/",
+    "!**/*.py[cod]",
+    "!**/*.egg-info/",
+    "!**/.venv/"
   ],
   "keywords": [
     "dsh-plugin",

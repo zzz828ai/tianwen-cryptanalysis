@@ -142,6 +142,18 @@ python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py post <campaign_id> "@
 
 Guidance lands on the shared board and wakes the lead, which relays it to subagents.
 
+If the campaign stopped — budget exhausted, transport fault, or an idle team — resume it rather
+than starting over. A new campaign throws away the memory files and the graveyard, which is
+exactly the knowledge you paid for:
+
+```bash
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py resume <campaign_id> --add-calls 200 --background
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py resume <campaign_id> --guidance "@lead drop the algebraic track, revisit the truncated differential"
+```
+
+`--add-calls` / `--add-tools` raise the stored ceiling; `--guidance` posts a message before the
+team wakes. Both are cheaper than a fresh run at the same budget.
+
 ### 6. Export the evidence
 
 ```bash
@@ -179,9 +191,9 @@ For the research context — what Wishful Cryptanalysis actually claims, and why
 | --- | --- | --- |
 | `Pinned oracle SHA-256 mismatch` | stale digest in a config | recompile with `compile_challenge.py` |
 | `Missing API key` | `api_key_env` unset | export it; never commit it |
-| `budget_exhausted` on `max_model_calls` | target needs more search | resume with `--add-calls`, or split into a curriculum |
-| `idle_converged`, `oracle_passed=0` | team stalled without a win | post guidance, or resume with a different framing |
-| `network_outage` / `quota_exhausted` | transport or quota failure | the ledger preserves the wake queue; resume later |
+| `budget_exhausted` on `max_model_calls` | target needs more search | `resume <id> --add-calls N`, or split into a curriculum |
+| `idle_converged`, `oracle_passed=0` | team stalled without a win | post guidance, or `resume` with a different framing |
+| `network_outage` / `quota_exhausted` | transport or quota failure | the ledger preserves the wake queue; `resume <id>` later |
 | Oracle always rejects | witness schema disagrees with oracle | read the oracle's rejection reasons in the receipts |
 
 ## Guardrails

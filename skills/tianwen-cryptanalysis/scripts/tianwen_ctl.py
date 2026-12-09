@@ -11,6 +11,7 @@ Subcommands:
     doctor              check interpreter, deps, oracle and API key
     install             create the venv and install the vendored source
     run                 launch a campaign (foreground or detached)
+    resume              continue a stopped campaign, optionally topping up budget
     status              read campaign progress from the SQLite ledger
     list                list every campaign in the ledger
     post                send operator guidance to a running campaign
@@ -326,6 +327,31 @@ def prepare_challenge(args: argparse.Namespace, py: Path) -> Path:
     return tmp
 
 
+def launch(cmd: list[str], ddir: Path, background: bool) -> int:
+    """Run a Tianwen command, either attached to this terminal or detached.
+
+    Detaching matters for long campaigns: an agent that blocks on the foreground
+    process burns its own context for hours. The log file plus the ledger give it
+    two independent ways to observe progress afterwards.
+    """
+    if background:
+        log_dir = ddir / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_file = log_dir / f"campaign-{int(time.time())}.log"
+        with log_file.open("w", encoding="utf-8") as handle:
+            proc = subprocess.Popen(
+                cmd,
+                cwd=str(TIANWEN_ROOT),
+                stdout=handle,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        print(f"detached  : pid={proc.pid} log={log_file}")
+        print("Follow progress with: python tianwen_ctl.py status --follow")
+        return 0
+    return subprocess.run(cmd, cwd=str(TIANWEN_ROOT)).returncode
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     py = require_venv()
     challenge = prepare_challenge(args, py)
@@ -346,25 +372,56 @@ def cmd_run(args: argparse.Namespace) -> int:
     print(f"challenge : {Path(args.challenge).resolve()}")
     print(f"ledger    : {ledger_path(args.data_dir)}")
     print(f"command   : {' '.join(cmd)}")
+    return launch(cmd, ddir, args.background)
 
-    if args.background:
-        log_dir = ddir / "logs"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        log_file = log_dir / f"campaign-{int(time.time())}.log"
-        handle = log_file.open("w", encoding="utf-8")
-        proc = subprocess.Popen(
-            cmd,
-            cwd=str(TIANWEN_ROOT),
-            stdout=handle,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-        print(f"detached  : pid={proc.pid} log={log_file}")
-        print("Follow progress with: python tianwen_ctl.py status --follow")
-        return 0
 
-    rc = subprocess.run(cmd, cwd=str(TIANWEN_ROOT)).returncode
-    return rc
+def cmd_resume(args: argparse.Namespace) -> int:
+    """Continue an existing campaign, optionally raising its budget.
+
+    Tianwen persists the wake queue and the team state in the ledger, so a run
+    stopped by `budget_exhausted`, a network fault or Ctrl-C picks up where it
+    left off. `--add-calls` is the sanctioned way to buy more search: it mutates
+    the stored ceiling instead of starting a fresh campaign that would discard
+    the memory files and the graveyard.
+    """
+    ddir = data_dir(args.data_dir)
+    ledger = ledger_path(args.data_dir)
+    if not ledger.is_file():
+        raise SystemExit(f"No ledger at {ledger}. Start a campaign first.")
+
+    conn = sqlite3.connect(ledger)
+    try:
+        row = conn.execute("SELECT id, status FROM campaigns WHERE id = ?", (args.campaign,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise SystemExit(f"campaign {args.campaign} is not in {ledger}")
+
+    py = require_venv()
+
+    cmd = [
+        str(py),
+        str(TIANWEN_ROOT / "run_tianwen.py"),
+        "--data-dir",
+        str(ddir),
+        "--resume",
+        args.campaign,
+    ]
+    if args.add_calls:
+        cmd += ["--add-calls", str(args.add_calls)]
+    if args.add_tools:
+        cmd += ["--add-tools", str(args.add_tools)]
+    if args.parallel is not None:
+        cmd += ["--parallel", str(args.parallel)]
+    if args.guidance:
+        cmd += ["--guidance", args.guidance]
+    if args.sync_compute:
+        cmd += ["--sync-compute"]
+
+    print(f"campaign  : {args.campaign} (was {row[1]})")
+    print(f"ledger    : {ledger}")
+    print(f"command   : {' '.join(cmd)}")
+    return launch(cmd, ddir, args.background)
 
 
 # --------------------------------------------------------------------------- status
@@ -376,7 +433,7 @@ def connect(data_dir_override: str | None = None, readonly: bool = True) -> sqli
         raise SystemExit(f"No ledger at {path}. Start a campaign first.")
     if readonly:
         # Percent-encode so Windows drive letters and spaces survive the URI form.
-        uri = f"file:{path.as_posix()}?mode=ro"
+        uri = path.resolve().as_uri() + "?mode=ro"
         return sqlite3.connect(uri, uri=True)
     return sqlite3.connect(path)
 
@@ -536,7 +593,14 @@ def cmd_report(args: argparse.Namespace) -> int:
     passing = [r for r in receipts if r.get("passed")]
 
     if args.json:
-        emit({"summary": summary, "receipts": receipts}, True)
+        payload = {"summary": summary, "receipts": receipts}
+        if args.output:
+            out = Path(args.output).expanduser().resolve()
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(f"wrote {out}")
+        else:
+            emit(payload, True)
         return 0
 
     lines = [
@@ -643,8 +707,9 @@ def cmd_doctor_oracles(args: argparse.Namespace) -> int:
             results.append(
                 {"oracle": script.name, "sha256": "", "ok": False, "detail": f"{type(exc).__name__}: {exc}"}
             )
-    emit({"oracles": results, "all_ok": all(r["ok"] for r in results)}, args.json)
-    return 0 if all(r["ok"] for r in results) else 1
+    all_ok = bool(results) and all(r["ok"] for r in results)
+    emit({"oracles": results, "all_ok": all_ok}, args.json)
+    return 0 if all_ok else 1
 
 
 # ---------------------------------------------------------------------------- serve
@@ -700,6 +765,15 @@ def main() -> int:
     p_run.add_argument("--enable-web", action="store_true", help="permit web search and fetch")
     p_run.add_argument("--background", action="store_true", help="detach and log to runs/logs/")
 
+    p_resume = add_parser("resume", "continue a stopped campaign")
+    p_resume.add_argument("campaign")
+    p_resume.add_argument("--add-calls", type=int, default=0, help="raise the model-call ceiling by N")
+    p_resume.add_argument("--add-tools", type=int, default=0, help="raise the tool-call ceiling by N")
+    p_resume.add_argument("--guidance", default="", help="message posted to the board before resuming")
+    p_resume.add_argument("--parallel", type=int, default=None, help="override parallel worker slots")
+    p_resume.add_argument("--sync-compute", action="store_true", help="re-apply the challenge compute profile")
+    p_resume.add_argument("--background", action="store_true", help="detach and log to runs/logs/")
+
     p_status = add_parser("status", "read campaign progress")
     p_status.add_argument("campaign", nargs="?", default=None)
     p_status.add_argument("--follow", action="store_true", help="poll until a terminal state")
@@ -727,6 +801,7 @@ def main() -> int:
         "doctor": cmd_doctor,
         "install": cmd_install,
         "run": cmd_run,
+        "resume": cmd_resume,
         "status": cmd_status,
         "list": cmd_list,
         "post": cmd_post,

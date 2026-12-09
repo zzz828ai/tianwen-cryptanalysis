@@ -1,175 +1,200 @@
 # tianwen-cryptanalysis
 
-A **plugin for DeepSeek Harness** (and a WorkBuddy plugin) that drives oracle-certified
-cryptanalysis campaigns with
-[Tianwen Agent (天问)](https://github.com/DayanCryptoLab/WishfulCryptanalysis), the
-multi-agent cryptanalysis engine released with
-*Do Alice and Bob Dream of the Oracle? Wishful Cryptanalysis*
-(IACR ePrint 2026/2965).
+一个 **DeepSeek Harness（DSH）插件**，把 [天问 Tianwen Agent](https://github.com/DayanCryptoLab/WishfulCryptanalysis)
+封装成可安装、可编排的密码分析技能。
 
-The premise is narrow and worth stating plainly: **a cryptanalytic claim is only a claim
-until a pinned verifier accepts it.** This skill exists to run that loop end to end —
-compile a challenge with explicit acceptance criteria, launch a team of agents against it,
-watch them work without burning context, and export an auditable record of exactly what
-passed and what did not.
+天问是论文 *Do Alice and Bob Dream of the Oracle? Wishful Cryptanalysis*
+（IACR ePrint 2026/2965）随附的多智能体密码分析引擎：事件驱动的 `@lead` 协调器派生专职子智能体，
+一个 SHA-256 钉死的 oracle 对每个候选解给出接受或拒绝，四层记忆把已验证的知识带过轮次。
 
-## What it gives you
+这个插件只坚持一件事：**没有 oracle 回执的结论不算结论。**
 
-| Capability | How |
+---
+
+## 它解决什么问题
+
+跑一次密码分析，真正麻烦的从来不是"让模型想个思路"，而是下面这条链路上的每一环：
+
+- 挑战怎么写成机器可执行的验收标准，而不是一段描述；
+- oracle 的摘要怎么钉死，避免智能体改验证器给自己放行；
+- 开跑之前怎么确认这个目标真的可解，而不是烧掉几百次调用才发现规格和 oracle 对不上；
+- 跑起来之后怎么在不消耗上下文的前提下看进度；
+- 结论怎么导出成一份能引用的证据，而不是一段自述。
+
+插件把这条链路做成 9 个子命令 + 2 个辅助脚本，全部可脚本化、可用 `--json` 取结果。
+
+## 能力
+
+| 能力 | 怎么用 |
 | --- | --- |
-| Environment bootstrap | managed venv over the vendored engine, dependency probing |
-| Challenge compilation | computes oracle SHA-256, merges safe defaults, validates the contract |
-| Solvability proof | submits a known-good witness so you never launch an unsolvable target |
-| Campaign orchestration | foreground or detached runs with budget and permission overrides |
-| Zero-cost monitoring | reads the SQLite ledger directly; no model calls |
-| Mid-run steering | operator guidance delivered to the running team |
-| Evidence export | markdown/JSON report with receipts, effort and a scope statement |
-| Oracle auditing | proves every bundled oracle rejects an empty witness |
+| 环境自举 | 在 vendored 引擎上建独立 venv，探测依赖 |
+| 挑战编译 | 自动计算 oracle 的 SHA-256、合并安全默认值、校验字段契约 |
+| 可解性证明 | 提交已知正确答案，先证明目标可达再花预算 |
+| 战役编排 | 前台或后台启动，可覆盖预算与权限 |
+| 零成本监控 | 直接读 SQLite ledger，不产生模型调用 |
+| 中途干预 | 把操作者指令投到共享看板并唤醒 lead |
+| 证据导出 | markdown / JSON 报告，含回执、开销、范围声明 |
+| oracle 审计 | 证明每个内置 oracle 都拒绝空 witness |
+| 断点续跑 | 补预算后继续，保留记忆与"墓地"文件 |
 
-## Install
+## 安装
 
-### DeepSeek Harness (primary)
+### DeepSeek Harness（主路径）
 
-The repository root **is** the plugin package. `package.json` declares
-`dsh.bundle.patch`, which points at `cordis.patch.yml`; that patch mounts one Cordis row,
-and `lib/index.js` registers the skill through `ctx.skills`. This is the same mechanism
-the first-party `dsh-skill-badge` package uses, so no extra skill root or config edit is
-needed.
+仓库根目录**就是**插件包。`package.json` 里的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，
+该 patch 挂载一行 Cordis 记录，`lib/index.js` 再通过 `ctx.skills.registerProvider` 注册技能。
+这与官方 `dsh-skill-badge` 用的是同一套机制，所以不需要额外技能根目录，也不用改配置。
 
 ```bash
-# from a local checkout
+# 从本地检出安装
 dsh plugin --profile web add "file:/absolute/path/to/tianwen-cryptanalysis"
 
-# or straight from GitHub
+# 或直接从 GitHub 安装
 dsh plugin --profile web add "github:zzz828ai/tianwen-cryptanalysis"
 ```
 
-`dsh plugin add` appends the package to `dsh.profile.bundles` and installs it into the
-profile's `node_modules`. Verify the mount before starting a session:
+`dsh plugin add` 会把包写进 `dsh.profile.bundles` 并装到 profile 的 `node_modules`。启动前确认挂载：
 
 ```bash
 dsh --profile web --dump-config | grep tianwen
 ```
 
-You will also see `Agent skills awaiting approval: tianwen-cryptanalysis`. That message
-comes from pnpm, not from DSH: pnpm additionally links `skills/<name>/SKILL.md` into
-agent-skill directories such as `.claude/skills`, and it wants consent first. The link is
-optional — DSH reads the skill through this plugin's own provider either way. Run
-`pnpm approve` in the profile directory if you want that extra link too.
+安装时若看到 `Agent skills awaiting approval: tianwen-cryptanalysis`，那是 **pnpm 的可选软链接审批**，
+不是 DSH 加载失败：pnpm 额外想把 `skills/<name>/SKILL.md` 链到 `.claude/skills` 之类的目录，需要先征得同意。
+这个链接是可选的，DSH 走的是插件自己的 provider。想要那条链接就在 profile 目录里执行 `pnpm approve`。
 
-### WorkBuddy
-
-Add this repository as a plugin source:
-
-```
-https://github.com/zzz828ai/tianwen-cryptanalysis
-```
-
-The WorkBuddy manifest lives at `.workbuddy-plugin/plugin.json`. No connector, no API key
-prompt, no CLI component — the only credential involved is `ZHIPU_API_KEY`, which the
-skill reads from your environment when you actually launch a campaign.
-
-### Manual (no plugin manager)
-
-Copy the skill directory and set `TIANWEN_HOME` to the repository root so the scripts can
-find `vendor/`:
+### 手动安装（不用插件管理器）
 
 ```bash
 cp -r skills/tianwen-cryptanalysis ~/.workbuddy/skills/
 export TIANWEN_HOME=/absolute/path/to/tianwen-cryptanalysis
 ```
 
-Then ask for something in its trigger range, e.g. *"set up a Tianwen campaign against the
-3-round toy SPN and show me the verification report"*.
+`TIANWEN_HOME` 必须指向包含 `vendor/` 的根目录，否则脚本找不到引擎。
 
-## Quick start
+> 仓库里还保留了 `.workbuddy-plugin/plugin.json` 与 `.codex-plugin/plugin.json`，
+> 它们只在"直接把仓库当插件源"时生效；npm 包只面向 DSH。
+
+## 快速开始
 
 ```bash
-# 1. environment
+# 1. 建环境（核心依赖）
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py install
 
-# 2. check everything
+# 2. 体检：解释器、依赖、编译器、API key、oracle 清单
 export ZHIPU_API_KEY='...'
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py doctor
 
-# 3. compile the example challenge (sha256 pinned automatically)
+# 3. 编译挑战（自动钉住 oracle 摘要）
 python skills/tianwen-cryptanalysis/scripts/compile_challenge.py \
     skills/tianwen-cryptanalysis/assets/challenge.template.json -o challenge.json --verify-oracle
 
-# 4. prove it is solvable before spending budget
+# 4. 花预算之前先证明它可解
 python skills/tianwen-cryptanalysis/scripts/preflight_challenge.py challenge.json --witness '{"key_hex":"a73d"}'
 
-# 5. run and watch
+# 5. 后台开跑并观察
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py run --challenge challenge.json --background
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py status --follow
 
-# 6. export the evidence
+# 6. 导出证据
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py report <campaign_id> -o results/report.md
 ```
 
-## Layout
+预算耗尽后继续，而不是重开一个丢掉记忆的战役：
+
+```bash
+python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py resume <campaign_id> --add-calls 200 --background
+```
+
+## 命令参考
+
+`tianwen_ctl.py`（操作者控制面）
+
+| 子命令 | 作用 | 常用参数 |
+| --- | --- | --- |
+| `doctor` | 体检，返回 `ready` 与逐项结论 | `--json` |
+| `install` | 建 venv 并安装 vendored 源码 | `--scientific` 加装 numpy/scipy/z3/pysat |
+| `run` | 新建并启动战役 | `--challenge` `--background` `--max-calls` `--max-tools` `--parallel` `--guidance` `--allow-shell` `--enable-web` |
+| `resume` | 续跑已有战役 | `--add-calls` `--add-tools` `--guidance` `--parallel` `--sync-compute` `--background` |
+| `status` | 读 ledger 看进度 | `<campaign_id>` `--follow` `--interval` `--json` |
+| `list` | 列出全部战役 | `--json` |
+| `post` | 给运行中的战役投递指令 | `<campaign_id> "<message>"` |
+| `report` | 导出验证报告 | `<campaign_id>` `-o <path>` `--json` |
+| `doctor-oracles` | 证明每个内置 oracle 拒绝空 witness | `--json` |
+| `serve` | 起本地 Web Console | `--host` `--port` |
+
+`--json` 和 `--data-dir` 放在子命令前后都有效。数据目录默认 `runs/`，可用 `TIANWEN_DATA_DIR` 覆盖。
+
+另两个脚本：
+
+- `compile_challenge.py`：草稿 JSON → 已钉摘要、已补默认值、已校验的挑战。
+- `preflight_challenge.py`：用已知正确 witness 证明规格与 oracle 一致，支持 `--stage` 逐级验证课程梯度。
+
+## 目录结构
 
 ```
-package.json                      DSH plugin manifest: dsh.bundle.patch -> cordis.patch.yml
-cordis.patch.yml                  one Cordis row mounting this plugin
-lib/index.js                      registers the skill via ctx.skills.registerProvider
-.codex-plugin/plugin.json         Codex harness manifest
-.workbuddy-plugin/plugin.json     WorkBuddy manifest (name, version, display, icon)
-assets/icon.svg                   shared icon
+package.json                      DSH 插件清单：dsh.bundle.patch -> cordis.patch.yml
+cordis.patch.yml                  一行 Cordis 记录，挂载本插件
+lib/index.js                      通过 ctx.skills.registerProvider 注册技能
 skills/tianwen-cryptanalysis/
-├── SKILL.md                        the skill contract and workflow
-├── assets/challenge.template.json  working challenge, verified solvable
+├── SKILL.md                      技能契约与工作流（模型实际读到的正文）
+├── assets/challenge.template.json 可直接跑的挑战模板（已验证可解）
 ├── references/
-│   ├── architecture.md             orchestration, memory, isolation, tools
-│   ├── challenge-authoring.md      field contract and the oracle wire protocol
-│   ├── research-context.md         what the method claims, and what it does not
-│   └── licensing-and-scope.md      the two licences, and responsible use
+│   ├── architecture.md           编排、记忆、隔离、工具面
+│   ├── challenge-authoring.md    字段契约与 oracle 线协议
+│   ├── research-context.md       方法声称什么、不声称什么
+│   └── licensing-and-scope.md    两套许可与合规边界
 └── scripts/
-    ├── tianwen_ctl.py              doctor / install / run / status / post / report / serve
-    ├── compile_challenge.py        draft -> pinned, validated challenge
-    └── preflight_challenge.py      prove solvability with a known-good witness
-vendor/tianwen-agent/               verbatim upstream engine (noncommercial licence)
+    ├── tianwen_ctl.py            9 个子命令的操作面
+    ├── compile_challenge.py      草稿 → 钉死、校验过的挑战
+    └── preflight_challenge.py    用已知答案证明可解
+vendor/tianwen-agent/             逐字节复制的上游引擎（非商业许可）
 ```
 
-The `files` list in `package.json` includes `vendor`, so the engine ships inside the
-installed package. Without it the scripts would resolve `vendor/` to nothing and fail at
-`doctor`.
+`package.json` 的 `files` 用白名单加否定模式（`!**/__pycache__/`、`!**/*.egg-info/`）排除构建产物，
+并显式包含 `vendor` 与 `NOTICE`。少了 `vendor`，装完包脚本解析不到引擎，`doctor` 直接失败。
 
-## Two things that will otherwise waste your time
+## 两个会白费时间的坑
 
-**Line endings change the pinned digest.** The oracle's SHA-256 covers its exact bytes, and
-upstream commits it as LF (`33945f92…`). A Windows checkout with `core.autocrlf=true`
-rewrites it to CRLF, the digest becomes `73579a4a…`, and every evaluation is rejected —
-which reads like an upstream bug but is a local one. This repo marks
-`vendor/tianwen-agent/**` as `-text` to prevent it. Diagnose with `git ls-files --eol`.
+**换行符会改变摘要。** oracle 的 SHA-256 覆盖它的精确字节，上游以 LF 提交（`33945f92…`）。
+Windows 检出若 `core.autocrlf=true` 把它改成 CRLF，摘要变成 `73579a4a…`，之后每次评估都被拒绝——
+看起来像上游 bug，其实是本地问题。本仓库把 `vendor/tianwen-agent/**` 标成 `-text` 来阻止这件事。
+怀疑时先跑 `git ls-files --eol`。
 
-**The oracle does not read your specification.** It recomputes expected outputs from its
-own internal ground truth. Spec vectors written independently of that ground truth produce
-a campaign where every submission is rejected and nothing explains why.
-`preflight_challenge.py` catches this in one call.
+**oracle 不读你的规格。** 它按自己的内部真值重算期望输出。若规格里的测试向量是独立写的，
+智能体会解一个错的实例，所有提交永远被拒，而且没有任何诊断信息。`preflight_challenge.py` 一次调用就能抓到。
 
-## Scope
+## 失败模式对照
 
-This is a research instrument for reduced-round and parameterised cryptanalysis. It is not
-a tool for attacking production systems, and its results are always scoped to one instance
-at one parameter set. The aggregated project results — 7-round AES-128-MMO semi-free-start
-collisions, 6-round Keccak-800 collisions, a 477-bit 200-bit Keccak preimage — are
-**reduced-round** findings, not breaks of the deployed primitives, and none of them
-constitutes a post-quantum break. See `skills/tianwen-cryptanalysis/references/research-context.md`.
+| 症状 | 原因 | 处理 |
+| --- | --- | --- |
+| `Pinned oracle SHA-256 mismatch` | 配置里的摘要过期 | 用 `compile_challenge.py` 重新编译 |
+| `Missing API key` | `api_key_env` 未设置 | 导出环境变量，绝不提交 |
+| `budget_exhausted` | 目标需要更多搜索 | `resume <id> --add-calls N`，或拆成课程梯度 |
+| `idle_converged` 且 `oracle_passed=0` | 团队在无解路径上收敛 | `post` 干预，或换框架后 `resume` |
+| `network_outage` / `quota_exhausted` | 传输或配额故障 | ledger 保留唤醒队列，稍后 `resume` |
+| oracle 一直拒绝 | witness 结构与 oracle 不符 | 读回执里的 `mismatches` |
 
-## Licensing
+## 范围
 
-Two licences apply, and they are not interchangeable:
+这是一个面向**减轮与参数化**密码分析的研究工具，不是攻击生产系统的工具。所有结果都只对应
+oracle 钉死的那个实例与那组参数。上游论文的聚合结果——7 轮 AES-128-MMO 半自由起始碰撞、
+6 轮 Keccak-800 碰撞、477 比特的 200 比特 Keccak 原像——都是**减轮**结果，
+不是对部署原语的破解，也不构成任何后量子意义上的破解。
+详见 `skills/tianwen-cryptanalysis/references/research-context.md`。
 
-- `vendor/tianwen-agent/**` — **Tianwen-Agent Noncommercial License**, © Tianwen-Agent
-  Contributors. Personal, academic and other noncommercial use; commercial use requires
-  prior written permission. Reproduced verbatim, unmodified, with its `LICENSE` intact.
-- everything else (plugin manifest, `skills/`, this document) — MIT.
+## 许可
 
-Read `skills/tianwen-cryptanalysis/references/licensing-and-scope.md` before any commercial use. The vendored copy
-does not grant rights the upstream licence withholds.
+两套许可并存，不可互换：
 
-## Citation
+- `vendor/tianwen-agent/**` —— **Tianwen-Agent Noncommercial License**，© Tianwen-Agent Contributors。
+  允许个人、学术及其他非商业用途；商业用途需事先书面许可。逐字节复制、未修改，`LICENSE` 原样保留。
+- 其余部分（插件清单、`skills/`、本文档）—— MIT。
+
+任何商业使用前请读 `skills/tianwen-cryptanalysis/references/licensing-and-scope.md`。
+vendored 副本不会授予上游许可拒绝授予的权利。
+
+## 引用
 
 ```bibtex
 @misc{cryptoeprint:2026/2965,
@@ -182,5 +207,6 @@ does not grant rights the upstream licence withholds.
 }
 ```
 
-- Project site: <https://dayancryptolab.github.io/WishfulCryptanalysis/>
-- Upstream: <https://github.com/DayanCryptoLab/WishfulCryptanalysis>
+- 项目主页：<https://dayancryptolab.github.io/WishfulCryptanalysis/>
+- 上游仓库：<https://github.com/DayanCryptoLab/WishfulCryptanalysis>
+- 本插件：<https://github.com/zzz828ai/tianwen-cryptanalysis>
