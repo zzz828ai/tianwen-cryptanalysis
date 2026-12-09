@@ -114,7 +114,8 @@ def read_model_config(override: str | None = None) -> tuple[Path, dict[str, Any]
     if not path.is_file():
         raise FileNotFoundError(f"model profile not found: {path}")
     try:
-        cfg = json.loads(path.read_text(encoding="utf-8"))
+        # utf-8-sig: a BOM from a Windows editor must not turn into a JSONDecodeError.
+        cfg = json.loads(path.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as exc:
         raise ValueError(f"model profile is not valid JSON: {path}: {exc}") from exc
     if not isinstance(cfg, dict):
@@ -291,7 +292,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 file_path = TIANWEN_ROOT / file_path
             try:
                 file_ok = file_path.is_file() and bool(
-                    file_path.read_text(encoding="utf-8").strip()
+                    # utf-8-sig: a BOM'd key file would otherwise leak \ufeff into the
+                    # Authorization header and fail with an opaque 401.
+                    file_path.read_text(encoding="utf-8-sig").strip()
                 )
             except OSError:
                 file_ok = False
@@ -437,7 +440,7 @@ def prepare_challenge(args: argparse.Namespace, py: Path) -> Path:
     src = Path(args.challenge).expanduser().resolve()
     if not src.is_file():
         raise SystemExit(f"challenge not found: {src}")
-    spec = json.loads(src.read_text(encoding="utf-8"))
+    spec = json.loads(src.read_text(encoding="utf-8-sig"))
 
     # Guard against an uncompiled draft. Tianwen pins oracles by digest; a missing
     # sha256 makes PinnedOracle skip integrity checking entirely, which silently removes

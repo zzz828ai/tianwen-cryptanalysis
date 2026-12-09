@@ -12,8 +12,21 @@
 - Corresponding paper: *Do Alice and Bob Dream of the Oracle? Wishful Cryptanalysis*,
   IACR ePrint 2026/2965
 
-No source files were modified. The only additions are the virtual environment created by
-`skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py install` (git-ignored) and this documentation.
+### Patched upstream files
+
+One upstream file is modified on top of the commit above, marked inline with
+`[local patch]`, as this licence requires changes to be clearly identified:
+
+- `vendor/tianwen-agent/run_tianwen.py`
+  - `_load_json()` reads JSON as `utf-8-sig`, so a BOM written by a Windows editor does
+    not abort startup with `Unexpected UTF-8 BOM`. Plain UTF-8 decodes identically.
+  - `cmd_preflight()` no longer treats a missing C++ compiler as fatal; only the
+    scientific stack (numpy/scipy/z3/pysat) gates the result. Stock Windows has no
+    `g++`/`clang++`, and every default campaign runs without one.
+
+Everything else under `vendor/tianwen-agent/` is byte-identical to the upstream commit.
+The only other addition is the virtual environment created by
+`skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py install` (git-ignored).
 
 Optional runtime dependencies installed into that environment: `httpx` (BSD-3-Clause),
 and with `--scientific`, `numpy`, `scipy`, `z3-solver`, `python-sat` — each under its own

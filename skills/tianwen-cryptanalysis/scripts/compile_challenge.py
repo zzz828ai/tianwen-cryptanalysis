@@ -192,7 +192,8 @@ def main() -> int:
     if not draft_path.is_file():
         return fail(f"draft not found: {draft_path}")
     try:
-        spec = json.loads(draft_path.read_text(encoding="utf-8"))
+        # utf-8-sig: drafts produced by a Windows editor carry a BOM.
+        spec = json.loads(draft_path.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as exc:
         return fail(f"draft is not valid JSON: {exc}")
     if not isinstance(spec, dict):

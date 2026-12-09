@@ -50,7 +50,8 @@ def load_witness(args: argparse.Namespace) -> dict[str, Any]:
     if args.witness:
         raw = args.witness
     elif args.witness_file:
-        raw = Path(args.witness_file).expanduser().read_text(encoding="utf-8")
+        # utf-8-sig: witness files written by PowerShell/Notepad carry a BOM.
+        raw = Path(args.witness_file).expanduser().read_text(encoding="utf-8-sig")
     else:
         raise SystemExit("provide --witness or --witness-file")
     try:
@@ -100,7 +101,7 @@ def main() -> int:
     path = Path(args.challenge).expanduser().resolve()
     if not path.is_file():
         raise SystemExit(f"challenge not found: {path}")
-    challenge = json.loads(path.read_text(encoding="utf-8"))
+    challenge = json.loads(path.read_text(encoding="utf-8-sig"))
     witness = load_witness(args)
 
     oracle_cfg = dict(challenge.get("oracle") or {})

@@ -38,7 +38,9 @@ def _resolve_worker_python(raw: str | None) -> str:
 
 
 def _load_json(path: str | Path) -> dict:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    # [local patch] utf-8-sig so a BOM written by a Windows editor or PowerShell
+    # does not abort startup with "Unexpected UTF-8 BOM". Plain UTF-8 decodes the same.
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
 def _resolve_api_key(llm_cfg: dict) -> str:
@@ -64,8 +66,12 @@ def cmd_preflight(llm_cfg: dict, challenge: dict) -> int:
             text=True,
         )
         py_ok = proc.returncode == 0 and "OK" in proc.stdout
-    print(f"[1/4] Toolchain: cxx={cxx or 'MISSING'} | worker_python={wpy} (numpy/scipy/z3/pysat={'OK' if py_ok else 'MISSING'})")
-    if not cxx or not py_ok:
+    print(f"[1/4] Toolchain: cxx={cxx or 'MISSING (optional)'} | worker_python={wpy} (numpy/scipy/z3/pysat={'OK' if py_ok else 'MISSING'})")
+    # [local patch] A missing C++ compiler only blocks compile-heavy targets (bitsliced
+    # AES, wide Keccak); every default campaign runs without one. Treating it as fatal
+    # made preflight permanently FAILED on a stock Windows box, contradicting `doctor`,
+    # which classifies the same check as optional. Only the scientific stack is required.
+    if not py_ok:
         all_ok = False
 
     # 2. Pinned Oracle SHA-256 + generic reject self-test
