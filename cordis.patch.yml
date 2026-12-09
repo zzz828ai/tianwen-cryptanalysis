@@ -1,0 +1,9 @@
+# tianwen-cryptanalysis bundle patch.
+#
+# Installed through `dsh plugin --profile <name> add tianwen-cryptanalysis`, so the
+# package lands in the profile's node_modules and this bare specifier resolves
+# from there. The single row mounts the skill provider; the skill itself is
+# registered at runtime by lib/index.js, which needs no config of its own.
+- insert:
+    - id: tianwen-cryptanalysis
+      name: tianwen-cryptanalysis

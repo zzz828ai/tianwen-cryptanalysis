@@ -1,4 +1,5 @@
 # Environment
+node_modules/
 .venv/
 vendor/tianwen-agent/.venv/
 __pycache__/

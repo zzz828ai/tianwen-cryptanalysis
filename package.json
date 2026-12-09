@@ -1,0 +1,32 @@
+{
+  "name": "tianwen-cryptanalysis",
+  "version": "1.0.0",
+  "description": "Oracle-certified cryptanalysis skill for DeepSeek Harness: compile challenges with pinned verifiers, orchestrate Tianwen Agent campaigns, and export auditable evidence reports.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "skills",
+    "assets",
+    "vendor"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "cryptanalysis",
+    "post-quantum",
+    "lwe",
+    "tianwen"
+  ],
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "//license": "MIT covers this plugin. vendor/tianwen-agent/ is upstream Tianwen Agent under its own Noncommercial licence — see LICENSE and NOTICE."
+}

@@ -1,6 +1,7 @@
 # tianwen-cryptanalysis
 
-A WorkBuddy **plugin** that drives oracle-certified cryptanalysis campaigns with
+A **plugin for DeepSeek Harness** (and a WorkBuddy plugin) that drives oracle-certified
+cryptanalysis campaigns with
 [Tianwen Agent (天问)](https://github.com/DayanCryptoLab/WishfulCryptanalysis), the
 multi-agent cryptanalysis engine released with
 *Do Alice and Bob Dream of the Oracle? Wishful Cryptanalysis*
@@ -25,27 +26,57 @@ passed and what did not.
 | Evidence export | markdown/JSON report with receipts, effort and a scope statement |
 | Oracle auditing | proves every bundled oracle rejects an empty witness |
 
-## Install as a plugin
+## Install
 
-In WorkBuddy, add this repository as a plugin source:
+### DeepSeek Harness (primary)
+
+The repository root **is** the plugin package. `package.json` declares
+`dsh.bundle.patch`, which points at `cordis.patch.yml`; that patch mounts one Cordis row,
+and `lib/index.js` registers the skill through `ctx.skills`. This is the same mechanism
+the first-party `dsh-skill-badge` package uses, so no extra skill root or config edit is
+needed.
+
+```bash
+# from a local checkout
+dsh plugin --profile web add "file:/absolute/path/to/tianwen-cryptanalysis"
+
+# or straight from GitHub
+dsh plugin --profile web add "github:zzz828ai/tianwen-cryptanalysis"
+```
+
+`dsh plugin add` appends the package to `dsh.profile.bundles` and installs it into the
+profile's `node_modules`. Verify the mount before starting a session:
+
+```bash
+dsh --profile web --dump-config | grep tianwen
+```
+
+You will also see `Agent skills awaiting approval: tianwen-cryptanalysis`. That message
+comes from pnpm, not from DSH: pnpm additionally links `skills/<name>/SKILL.md` into
+agent-skill directories such as `.claude/skills`, and it wants consent first. The link is
+optional — DSH reads the skill through this plugin's own provider either way. Run
+`pnpm approve` in the profile directory if you want that extra link too.
+
+### WorkBuddy
+
+Add this repository as a plugin source:
 
 ```
 https://github.com/zzz828ai/tianwen-cryptanalysis
 ```
 
-The package ships one skill (`tianwen-cryptanalysis`), and the plugin manifest lives at
-`.workbuddy-plugin/plugin.json`. No connector, no API key prompt, no CLI component — the
-only credential involved is `ZHIPU_API_KEY`, which the skill reads from your environment
-when you actually launch a campaign.
+The WorkBuddy manifest lives at `.workbuddy-plugin/plugin.json`. No connector, no API key
+prompt, no CLI component — the only credential involved is `ZHIPU_API_KEY`, which the
+skill reads from your environment when you actually launch a campaign.
 
-To install by hand instead, copy the skill directory:
+### Manual (no plugin manager)
+
+Copy the skill directory and set `TIANWEN_HOME` to the repository root so the scripts can
+find `vendor/`:
 
 ```bash
-# user scope (all projects)
 cp -r skills/tianwen-cryptanalysis ~/.workbuddy/skills/
-
-# or project scope
-mkdir -p .workbuddy/skills && cp -r skills/tianwen-cryptanalysis .workbuddy/skills/
+export TIANWEN_HOME=/absolute/path/to/tianwen-cryptanalysis
 ```
 
 Then ask for something in its trigger range, e.g. *"set up a Tianwen campaign against the
@@ -79,8 +110,12 @@ python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py report <campaign_id> 
 ## Layout
 
 ```
-.workbuddy-plugin/plugin.json     plugin manifest (name, version, display, icon)
-ai.workbuddy/assets/icon.svg      plugin icon
+package.json                      DSH plugin manifest: dsh.bundle.patch -> cordis.patch.yml
+cordis.patch.yml                  one Cordis row mounting this plugin
+lib/index.js                      registers the skill via ctx.skills.registerProvider
+.codex-plugin/plugin.json         Codex harness manifest
+.workbuddy-plugin/plugin.json     WorkBuddy manifest (name, version, display, icon)
+assets/icon.svg                   shared icon
 skills/tianwen-cryptanalysis/
 ├── SKILL.md                        the skill contract and workflow
 ├── assets/challenge.template.json  working challenge, verified solvable
@@ -95,6 +130,10 @@ skills/tianwen-cryptanalysis/
     └── preflight_challenge.py      prove solvability with a known-good witness
 vendor/tianwen-agent/               verbatim upstream engine (noncommercial licence)
 ```
+
+The `files` list in `package.json` includes `vendor`, so the engine ships inside the
+installed package. Without it the scripts would resolve `vendor/` to nothing and fail at
+`doctor`.
 
 ## Two things that will otherwise waste your time
 
