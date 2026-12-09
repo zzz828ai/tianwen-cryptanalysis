@@ -39,9 +39,7 @@
 
 ## 安装
 
-### DeepSeek Harness（主路径）
-
-仓库根目录**就是**插件包。`package.json` 里的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，
+仓库根目录**就是** DeepSeek Harness 插件包。`package.json` 里的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，
 该 patch 挂载一行 Cordis 记录，`lib/index.js` 再通过 `ctx.skills.registerProvider` 注册技能。
 这与官方 `dsh-skill-badge` 用的是同一套机制，所以不需要额外技能根目录，也不用改配置。
 
@@ -59,23 +57,12 @@ dsh plugin --profile web add "github:zzz828ai/tianwen-cryptanalysis"
 dsh --profile web --dump-config | grep tianwen
 ```
 
-安装时若看到 `Agent skills awaiting approval: tianwen-cryptanalysis`，那是 **pnpm 的可选软链接审批**，
-不是 DSH 加载失败：pnpm 额外想把 `skills/<name>/SKILL.md` 链到 `.claude/skills` 之类的目录，需要先征得同意。
-这个链接是可选的，DSH 走的是插件自己的 provider。想要那条链接就在 profile 目录里执行 `pnpm approve`。
-
-### 手动安装（不用插件管理器）
-
-```bash
-cp -r skills/tianwen-cryptanalysis ~/.workbuddy/skills/
-export TIANWEN_HOME=/absolute/path/to/tianwen-cryptanalysis
-```
-
-`TIANWEN_HOME` 必须指向包含 `vendor/` 的根目录，否则脚本找不到引擎。
-
-> 仓库里还保留了 `.workbuddy-plugin/plugin.json` 与 `.codex-plugin/plugin.json`，
-> 它们只在"直接把仓库当插件源"时生效；npm 包只面向 DSH。
+从本地目录安装时，把 `/absolute/path/to/tianwen-cryptanalysis` 换成实际绝对路径。
+`TIANWEN_HOME` 无需手工设置：DSH 加载技能时会注入实际插件根目录，控制脚本也会自行定位 `vendor/`。
 
 ## 快速开始
+
+以下命令在插件根目录执行：
 
 ```bash
 # 1. 建环境（核心依赖）
@@ -125,6 +112,10 @@ python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py resume <campaign_id> 
 
 `--json` 和 `--data-dir` 放在子命令前后都有效。数据目录默认 `runs/`，可用 `TIANWEN_DATA_DIR` 覆盖。
 
+**平台约束：** 上游的 shell 执行、多种子 solver 验证门和 RSS 资源守卫通过 `/bin/bash` 与 POSIX
+进程组实现；这些可选能力请使用 Linux、macOS 或 WSL。Windows 原生环境仍可运行默认的禁 shell
+挑战，`doctor` 会把该约束列为 warning，而不会误报整个环境不可用。
+
 另两个脚本：
 
 - `compile_challenge.py`：草稿 JSON → 已钉摘要、已补默认值、已校验的挑战。
@@ -153,6 +144,10 @@ vendor/tianwen-agent/             逐字节复制的上游引擎（非商业许�
 
 `package.json` 的 `files` 用白名单加否定模式（`!**/__pycache__/`、`!**/*.egg-info/`）排除构建产物，
 并显式包含 `vendor` 与 `NOTICE`。少了 `vendor`，装完包脚本解析不到引擎，`doctor` 直接失败。
+
+上游同步基线为 [`bee4c26`](https://github.com/DayanCryptoLab/WishfulCryptanalysis/commit/bee4c26d03bffdb1d2c3588efe36731ef8fda2fe)
+（2026-12-08）。本次逐文件核对了引擎源码、模型与挑战配置、oracle、测试和许可证；
+副本与上游一致，完整来源记录在 `NOTICE`。
 
 ## 两个会白费时间的坑
 

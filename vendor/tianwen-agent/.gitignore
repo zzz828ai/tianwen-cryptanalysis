@@ -1,0 +1,14 @@
+/.venv/
+/data/
+/configs/local/
+/oracles/local/
+/dist/
+/build/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.DS_Store
+.local_*_key
+*.key
+.env
+.env.*

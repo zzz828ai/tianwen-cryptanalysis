@@ -1,6 +1,6 @@
 {
   "name": "tianwen-cryptanalysis",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Oracle-certified cryptanalysis skill for DeepSeek Harness: compile challenges with pinned verifiers, orchestrate Tianwen Agent campaigns, and export auditable evidence reports.",
   "type": "module",
   "main": "lib/index.js",

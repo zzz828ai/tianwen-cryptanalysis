@@ -8,7 +8,8 @@ exposure, so this document is deliberately blunt.
 | Path | Licence | Owner |
 | --- | --- | --- |
 | `vendor/tianwen-agent/**` | Tianwen-Agent Noncommercial License | Tianwen-Agent Contributors |
-| `skill/**` (this skill's own text and scripts) | MIT | this repository's author |
+| `skills/tianwen-cryptanalysis/**` (workflow text and scripts) | MIT | this repository's author |
+| `lib/`, `assets/`, `package.json`, `cordis.patch.yml` | MIT | this repository's author |
 | `vendor/tianwen-agent/LICENSE` | upstream terms, unmodified | Tianwen-Agent Contributors |
 
 The vendored source is a **verbatim copy**, included so the skill works offline. It has

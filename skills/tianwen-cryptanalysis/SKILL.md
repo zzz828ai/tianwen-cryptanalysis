@@ -58,8 +58,11 @@ python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py doctor
 
 This reports interpreter version, whether the vendored source is present, whether the
 environment is installed, whether the scientific stack (numpy/scipy/z3/pysat) is
-available, the C++ compiler, the model API key, and the oracle inventory. Resolve
-anything that fails before spending a model call.
+available, the C++ compiler, `/bin/bash` for POSIX-only execution features, the model
+API key, and the oracle inventory. Resolve anything that fails before spending a model
+call. Missing C++ or `/bin/bash` limits optional capabilities but does not block a
+default campaign; use Linux, macOS or WSL for shell execution, seeded solver gates and
+RSS-guarded runs.
 
 Install or repair the environment:
 
@@ -194,6 +197,7 @@ For the research context — what Wishful Cryptanalysis actually claims, and why
 | --- | --- | --- |
 | `Pinned oracle SHA-256 mismatch` | stale digest in a config | recompile with `compile_challenge.py` |
 | `Missing API key` | `api_key_env` unset | export it; never commit it |
+| `/bin/bash` not found | POSIX-only capability on native Windows | keep shell disabled, or use Linux/macOS/WSL |
 | `budget_exhausted` on `max_model_calls` | target needs more search | `resume <id> --add-calls N`, or split into a curriculum |
 | `idle_converged`, `oracle_passed=0` | team stalled without a win | post guidance, or `resume` with a different framing |
 | `network_outage` / `quota_exhausted` | transport or quota failure | the ledger preserves the wake queue; `resume <id>` later |

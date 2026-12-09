@@ -204,6 +204,25 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             "compile-heavy searches (bitsliced AES, wide Keccak) will need one."
         )
 
+    # Upstream intentionally executes shell commands and seeded solvers through
+    # /bin/bash and POSIX process groups. Keep the source verbatim: surface the
+    # platform constraint here instead of silently patching engine behaviour.
+    bash = Path("/bin/bash")
+    bash_ok = bash.is_file()
+    checks.append(
+        {
+            "name": "posix_shell",
+            "ok": bash_ok,
+            "detail": str(bash) if bash_ok else "/bin/bash not available",
+            "hint": "" if bash_ok else "Use Linux, macOS or WSL for --allow-shell, seeded solver gates and RSS-guarded execution",
+        }
+    )
+    if not bash_ok:
+        warnings.append(
+            "Upstream shell execution, seeded solver gates and the RSS guard require /bin/bash. "
+            "Default campaigns with shell disabled can still run; use Linux, macOS or WSL for those optional capabilities."
+        )
+
     key_env = "ZHIPU_API_KEY"
     cfg_path = TIANWEN_ROOT / "configs" / "models" / "glm.json"
     if cfg_path.is_file():
@@ -231,8 +250,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         }
     )
 
-    # A missing compiler degrades capability but does not block a run, so it is a
-    # warning rather than a readiness gate. The API key, by contrast, is mandatory.
+    # A missing compiler or POSIX shell degrades optional capabilities but does
+    # not block the default campaign, so both are warnings rather than readiness
+    # gates. The API key, by contrast, is mandatory.
     blocking = {"python", "vendored_source", "environment", "oracles"}
     ok = all(c["ok"] for c in checks if c["name"] in blocking)
 

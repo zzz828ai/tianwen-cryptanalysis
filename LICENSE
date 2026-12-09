@@ -22,12 +22,14 @@ SOFTWARE.
 
 ---
 
-This MIT licence covers the plugin itself — the manifest, `ai.workbuddy/`,
-and `skills/` — but not the vendored engine.
+This MIT licence covers the DeepSeek Harness plugin itself — `package.json`,
+`cordis.patch.yml`, `lib/`, `assets/`, `skills/`, and this repository's
+documentation — but not the vendored engine.
 
 The vendored engine at `vendor/tianwen-agent/` is distributed under the
 Tianwen-Agent Noncommercial License, Copyright (c) 2026 Tianwen-Agent
 Contributors, and is reproduced verbatim and unmodified. Its terms are in
 `vendor/tianwen-agent/LICENSE` and are NOT overridden by the MIT licence above.
 Commercial use of the vendored engine requires prior written permission from
-its copyright holders. See `skill/references/licensing-and-scope.md`.
+its copyright holders. See
+`skills/tianwen-cryptanalysis/references/licensing-and-scope.md`.

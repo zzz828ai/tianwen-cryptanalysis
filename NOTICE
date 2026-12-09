@@ -5,6 +5,7 @@
 `vendor/tianwen-agent/` is an unmodified copy of **Tianwen Agent v1.0.0** from:
 
 - Repository: <https://github.com/DayanCryptoLab/WishfulCryptanalysis>
+- Upstream commit: `bee4c26d03bffdb1d2c3588efe36731ef8fda2fe` (2026-12-08)
 - Path upstream: `tianwen-agent/`
 - License: Tianwen-Agent Noncommercial License, Copyright (c) 2026 Tianwen-Agent
   Contributors — preserved verbatim at `vendor/tianwen-agent/LICENSE`
@@ -23,11 +24,12 @@ license.
 Dayan (大衍) Cryptography Lab, Tsinghua University.
 Project site: <https://dayancryptolab.github.io/WishfulCryptanalysis/>
 
-## This skill
+## This DeepSeek Harness plugin
 
-The `skill/` directory — the workflow contract, the three operator scripts, and the four
-reference documents — is original work released under MIT. It wraps the engine's public
-CLI and ledger format; it does not alter engine behaviour.
+The `skills/tianwen-cryptanalysis/` directory — the workflow contract, the three
+operator scripts, and the four reference documents — together with the DSH entry
+point and bundle patch, is original work released under MIT. It wraps the
+engine's public CLI and ledger format; it does not alter engine behaviour.
 
 ## Third-party notices in the upstream project
 
