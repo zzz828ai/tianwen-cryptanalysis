@@ -20,6 +20,9 @@ data/
 .env.*
 *.key
 
+# Local model profiles (endpoint-specific, user supplied)
+/model.json
+
 # Editors / OS
 .vscode/
 .idea/

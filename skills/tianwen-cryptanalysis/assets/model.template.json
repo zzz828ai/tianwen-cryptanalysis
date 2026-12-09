@@ -1,0 +1,17 @@
+{
+  "endpoint": "https://api.your-provider.example/v1/chat/completions",
+  "api_model": "your-model-name",
+  "api_key_env": "TIANWEN_API_KEY",
+  "stream": true,
+  "tool_stream": true,
+  "turn0_tool_choice": "auto",
+  "supports_tool_choice_required": false,
+  "context_window": 128000,
+  "per_call_max_tokens": 8192,
+  "max_in_flight_requests": 2,
+  "models": {
+    "default": {
+      "description": "Default model for the lead and all subagents"
+    }
+  }
+}

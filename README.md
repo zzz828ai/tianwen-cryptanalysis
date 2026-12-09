@@ -60,16 +60,51 @@ dsh --profile web --dump-config | grep tianwen
 从本地目录安装时，把 `/absolute/path/to/tianwen-cryptanalysis` 换成实际绝对路径。
 `TIANWEN_HOME` 无需手工设置：DSH 加载技能时会注入实际插件根目录，控制脚本也会自行定位 `vendor/`。
 
+## 模型配置
+
+插件不绑定模型供应商。任何兼容 OpenAI Chat Completions 的端点都能用——云端 API、私有网关、
+本地 vLLM / Ollama（OpenAI 兼容模式）都一样。复制模板，改三处即可：
+
+```bash
+cp skills/tianwen-cryptanalysis/assets/model.template.json model.json
+```
+
+```json
+{
+  "endpoint": "https://your-endpoint/v1/chat/completions",
+  "api_model": "your-model-name",
+  "api_key_env": "TIANWEN_API_KEY",
+  "models": { "default": { "description": "Default model for all roles" } }
+}
+```
+
+- `endpoint`：完整的 chat-completions 地址。
+- `api_model`：供应商侧的模型名。
+- `api_key_env`：存放密钥的**环境变量名**，名字由你决定；密钥本身不写进配置文件。
+  也可以改用 `api_key_file` 指向一个只存密钥的文件（建议绝对路径）。
+- `models`：可选的模型别名表。只用一个模型时保留 `default` 即可；挑战里的 `lead_model` 留空即使用默认模型。
+
+导出密钥，并让后续命令都使用这份配置：
+
+```bash
+export TIANWEN_API_KEY='...'
+export TIANWEN_MODEL_CONFIG="$PWD/model.json"   # 也可每次传 --model-config model.json
+```
+
+本地免密钥端点（例如 Ollama）在配置里加 `"allow_empty_key": true`，`doctor` 就不再要求密钥。
+模板里的占位地址和 `your-model-name` 会被 `doctor` 明确拒绝，避免拿未修改的模板误以为可用。
+模型配置是**必填项**：插件不会隐式回退到任何供应商；上游自带的 `configs/models/glm.json`
+只是一个示例，需要时可以显式传给 `--model-config`。
+
 ## 快速开始
 
-以下命令在插件根目录执行：
+以下命令在插件根目录执行，并假定上一节的模型配置已经完成：
 
 ```bash
 # 1. 建环境（核心依赖）
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py install
 
-# 2. 体检：解释器、依赖、编译器、API key、oracle 清单
-export ZHIPU_API_KEY='...'
+# 2. 体检：解释器、依赖、编译器、模型配置与密钥、oracle 清单
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py doctor
 
 # 3. 编译挑战（自动钉住 oracle 摘要）
@@ -99,18 +134,19 @@ python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py resume <campaign_id> 
 
 | 子命令 | 作用 | 常用参数 |
 | --- | --- | --- |
-| `doctor` | 体检，返回 `ready` 与逐项结论 | `--json` |
+| `doctor` | 体检，返回 `ready` 与逐项结论 | `--model-config` `--json` |
 | `install` | 建 venv 并安装 vendored 源码 | `--scientific` 加装 numpy/scipy/z3/pysat |
-| `run` | 新建并启动战役 | `--challenge` `--background` `--max-calls` `--max-tools` `--parallel` `--guidance` `--allow-shell` `--enable-web` |
-| `resume` | 续跑已有战役 | `--add-calls` `--add-tools` `--guidance` `--parallel` `--sync-compute` `--background` |
+| `run` | 新建并启动战役 | `--challenge` `--model-config` `--background` `--max-calls` `--max-tools` `--parallel` `--guidance` `--allow-shell` `--enable-web` |
+| `resume` | 续跑已有战役 | `--add-calls` `--add-tools` `--model-config` `--guidance` `--parallel` `--sync-compute` `--background` |
 | `status` | 读 ledger 看进度 | `<campaign_id>` `--follow` `--interval` `--json` |
 | `list` | 列出全部战役 | `--json` |
 | `post` | 给运行中的战役投递指令 | `<campaign_id> "<message>"` |
 | `report` | 导出验证报告 | `<campaign_id>` `-o <path>` `--json` |
 | `doctor-oracles` | 证明每个内置 oracle 拒绝空 witness | `--json` |
-| `serve` | 起本地 Web Console | `--host` `--port` |
+| `serve` | 起本地 Web Console | `--model-config` `--host` `--port` |
 
 `--json` 和 `--data-dir` 放在子命令前后都有效。数据目录默认 `runs/`，可用 `TIANWEN_DATA_DIR` 覆盖。
+模型配置必须显式提供，优先级是 `--model-config` > `TIANWEN_MODEL_CONFIG`。
 
 **平台约束：** 上游的 shell 执行、多种子 solver 验证门和 RSS 资源守卫通过 `/bin/bash` 与 POSIX
 进程组实现；这些可选能力请使用 Linux、macOS 或 WSL。Windows 原生环境仍可运行默认的禁 shell
@@ -130,6 +166,7 @@ lib/index.js                      通过 ctx.skills.registerProvider 注册技�
 skills/tianwen-cryptanalysis/
 ├── SKILL.md                      技能契约与工作流（模型实际读到的正文）
 ├── assets/challenge.template.json 可直接跑的挑战模板（已验证可解）
+├── assets/model.template.json     供应商无关的模型配置模板
 ├── references/
 │   ├── architecture.md           编排、记忆、隔离、工具面
 │   ├── challenge-authoring.md    字段契约与 oracle 线协议
@@ -164,7 +201,7 @@ Windows 检出若 `core.autocrlf=true` 把它改成 CRLF，摘要变成 `73579a4
 | 症状 | 原因 | 处理 |
 | --- | --- | --- |
 | `Pinned oracle SHA-256 mismatch` | 配置里的摘要过期 | 用 `compile_challenge.py` 重新编译 |
-| `Missing API key` | `api_key_env` 未设置 | 导出环境变量，绝不提交 |
+| `Missing API key` | 模型配置里的 `api_key_env` 未设置 | 导出该变量；本地端点可设 `allow_empty_key` |
 | `budget_exhausted` | 目标需要更多搜索 | `resume <id> --add-calls N`，或拆成课程梯度 |
 | `idle_converged` 且 `oracle_passed=0` | 团队在无解路径上收敛 | `post` 干预，或换框架后 `resume` |
 | `network_outage` / `quota_exhausted` | 传输或配额故障 | ledger 保留唤醒队列，稍后 `resume` |

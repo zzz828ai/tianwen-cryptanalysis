@@ -46,7 +46,9 @@ REQUIRED_ORACLE = ("script_path", "parameters", "witness_schema")
 # so a draft stays short and only states what it genuinely overrides.
 TEAM_DEFAULTS: dict[str, Any] = {
     "orchestration": "lead",
-    "lead_model": "glm",
+    # Empty means "use the model profile's default". Naming a concrete alias here
+    # would silently tie every compiled challenge to one provider's model catalog.
+    "lead_model": "",
     "lead_max_turns_per_wake": 12,
     "lead_max_empty_wakes": 2,
     "max_active_subagents": 5,

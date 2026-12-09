@@ -8,7 +8,7 @@ handful of subcommands with machine-readable output, so an agent can run the who
 loop without guessing.
 
 Subcommands:
-    doctor              check interpreter, deps, oracle and API key
+    doctor              check interpreter, deps, oracle and model profile
     install             create the venv and install the vendored source
     run                 launch a campaign (foreground or detached)
     resume              continue a stopped campaign, optionally topping up budget
@@ -89,6 +89,55 @@ def data_dir(override: str | None = None) -> Path:
 
 def ledger_path(override: str | None = None) -> Path:
     return data_dir(override) / "tianwen.sqlite3"
+
+
+MODEL_CONFIG_ENV = "TIANWEN_MODEL_CONFIG"
+
+
+def model_config_path(override: str | None = None) -> Path | None:
+    """Resolve the model profile: explicit flag, then env. No implicit provider.
+
+    The engine ships a GLM example, but the plugin deliberately does not fall back
+    to it: every installer supplies their own OpenAI-compatible endpoint.
+    """
+    raw = (override or os.environ.get(MODEL_CONFIG_ENV) or "").strip()
+    if not raw:
+        return None
+    return Path(raw).expanduser().resolve()
+
+
+def read_model_config(override: str | None = None) -> tuple[Path, dict[str, Any]]:
+    """Load and minimally validate a model profile before any campaign starts."""
+    path = model_config_path(override)
+    if path is None:
+        raise FileNotFoundError("no model profile selected")
+    if not path.is_file():
+        raise FileNotFoundError(f"model profile not found: {path}")
+    try:
+        cfg = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"model profile is not valid JSON: {path}: {exc}") from exc
+    if not isinstance(cfg, dict):
+        raise ValueError(f"model profile must be a JSON object: {path}")
+    for field in ("endpoint", "api_model"):
+        if not str(cfg.get(field) or "").strip():
+            raise ValueError(f"model profile is missing `{field}`: {path}")
+    endpoint = str(cfg["endpoint"])
+    if "your-provider.example" in endpoint or str(cfg["api_model"]) == "your-model-name":
+        raise ValueError(f"model profile still contains template placeholders: {path}")
+    return path, cfg
+
+
+def require_model_config(override: str | None = None) -> tuple[Path, dict[str, Any]]:
+    """Fail with operator-facing guidance instead of a traceback."""
+    try:
+        return read_model_config(override)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(
+            f"{exc}\n"
+            "Create a model profile from skills/tianwen-cryptanalysis/assets/model.template.json, "
+            f"then pass --model-config or export {MODEL_CONFIG_ENV}"
+        ) from exc
 
 
 def emit(payload: dict[str, Any], as_json: bool) -> None:
@@ -223,20 +272,79 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             "Default campaigns with shell disabled can still run; use Linux, macOS or WSL for those optional capabilities."
         )
 
-    key_env = "ZHIPU_API_KEY"
-    cfg_path = TIANWEN_ROOT / "configs" / "models" / "glm.json"
-    if cfg_path.is_file():
-        try:
-            key_env = json.loads(cfg_path.read_text(encoding="utf-8")).get("api_key_env", key_env)
-        except json.JSONDecodeError:
-            pass
-    key_set = bool((os.environ.get(key_env) or "").strip())
+    key_env = ""
+    key_ok = False
+    key_detail = "model profile unreadable"
+    key_hint = "Fix the model profile first"
+    try:
+        cfg_path, model_cfg = read_model_config(getattr(args, "model_config", None))
+        key_env = str(model_cfg.get("api_key_env") or "").strip()
+        key_file = str(model_cfg.get("api_key_file") or "").strip()
+        allow_empty = bool(model_cfg.get("allow_empty_key"))
+        key_set = bool(key_env and (os.environ.get(key_env) or "").strip())
+        file_ok = False
+        file_path = None
+        if key_file:
+            file_path = Path(key_file).expanduser()
+            if not file_path.is_absolute():
+                # Upstream resolves relative key files from the engine directory.
+                file_path = TIANWEN_ROOT / file_path
+            try:
+                file_ok = file_path.is_file() and bool(
+                    file_path.read_text(encoding="utf-8").strip()
+                )
+            except OSError:
+                file_ok = False
+        checks.append(
+            {
+                "name": "model_config",
+                "ok": True,
+                "detail": (
+                    f"{model_cfg.get('api_model')} @ {model_cfg.get('endpoint')} "
+                    f"({cfg_path})"
+                ),
+                "hint": "",
+            }
+        )
+        if key_set:
+            key_ok, key_detail, key_hint = True, f"{key_env}=set", ""
+        elif file_ok and file_path is not None:
+            key_ok, key_detail, key_hint = True, f"api_key_file={file_path}", ""
+        elif allow_empty:
+            key_ok = True
+            key_detail = f"{key_env + '=unset, ' if key_env else ''}not required (allow_empty_key)"
+            key_hint = ""
+        elif key_env:
+            key_detail = f"{key_env}=unset"
+            key_hint = f"export {key_env}=... (never commit it)"
+        elif key_file:
+            key_detail = f"api_key_file not readable: {file_path}"
+            key_hint = "Point api_key_file at an absolute path, or use api_key_env"
+        else:
+            key_detail = "no api_key_env declared"
+            key_hint = "Set api_key_env in the model profile, or allow_empty_key for a local endpoint"
+    except (OSError, ValueError) as exc:
+        checks.append(
+            {
+                "name": "model_config",
+                "ok": False,
+                "detail": str(exc),
+                "hint": (
+                    "Copy skills/tianwen-cryptanalysis/assets/model.template.json, "
+                    "set endpoint/api_model/api_key_env, "
+                    f"then pass --model-config or export {MODEL_CONFIG_ENV}"
+                ),
+            }
+        )
+        key_detail = "no usable model profile"
+        key_hint = "Create a model profile first"
+
     checks.append(
         {
             "name": "model_api_key",
-            "ok": key_set,
-            "detail": f"{key_env}={'set' if key_set else 'unset'}",
-            "hint": "" if key_set else f"export {key_env}=... (never commit it)",
+            "ok": key_ok,
+            "detail": key_detail,
+            "hint": key_hint,
         }
     )
 
@@ -252,20 +360,25 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     # A missing compiler or POSIX shell degrades optional capabilities but does
     # not block the default campaign, so both are warnings rather than readiness
-    # gates. The API key, by contrast, is mandatory.
-    blocking = {"python", "vendored_source", "environment", "oracles"}
+    # gates. A usable model profile and its credential are mandatory.
+    blocking = {"python", "vendored_source", "environment", "oracles", "model_config"}
     ok = all(c["ok"] for c in checks if c["name"] in blocking)
 
     gaps = [c["name"] for c in checks if c["name"] in blocking and not c["ok"]]
     if not ok:
         next_step = f"Fix these first: {', '.join(gaps)}"
-    elif not key_set:
-        next_step = f"Environment is ready. Set the model key: export {key_env}=..."
+    elif not key_ok:
+        next_step = f"Model profile is ready. {key_hint}"
     else:
-        next_step = "Ready. Run a campaign: python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py run --challenge <config.json>"
+        next_step = (
+            "Ready. Run a campaign: python skills/tianwen-cryptanalysis/scripts/"
+            "tianwen_ctl.py run --challenge <config.json>"
+        )
 
+    resolved_profile = model_config_path(getattr(args, "model_config", None))
     payload = {
-        "ready": ok and key_set,
+        "ready": ok and key_ok,
+        "model_config": str(resolved_profile) if resolved_profile else "",
         "checks": checks,
         "warnings": warnings,
         "next_step": next_step,
@@ -304,7 +417,9 @@ def cmd_install(args: argparse.Namespace) -> int:
     print("\nenvironment ready")
     print(f"  interpreter : {py}")
     print(f"  scientific  : {args.scientific}")
-    print("  next        : set ZHIPU_API_KEY, then run `doctor`")
+    print("  next        : create a model profile from")
+    print("                skills/tianwen-cryptanalysis/assets/model.template.json,")
+    print("                export its api_key_env, then run `doctor`")
     return 0
 
 
@@ -374,11 +489,21 @@ def launch(cmd: list[str], ddir: Path, background: bool) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     py = require_venv()
+    model_path, _ = require_model_config(getattr(args, "model_config", None))
     challenge = prepare_challenge(args, py)
     ddir = data_dir(args.data_dir)
     ddir.mkdir(parents=True, exist_ok=True)
 
-    cmd = [str(py), str(TIANWEN_ROOT / "run_tianwen.py"), "--challenge", str(challenge), "--data-dir", str(ddir)]
+    cmd = [
+        str(py),
+        str(TIANWEN_ROOT / "run_tianwen.py"),
+        "--challenge",
+        str(challenge),
+        "--config",
+        str(model_path),
+        "--data-dir",
+        str(ddir),
+    ]
     if args.max_calls is not None:
         cmd += ["--max-calls", str(args.max_calls)]
     if args.max_tools is not None:
@@ -390,6 +515,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     cmd.append("--start")
 
     print(f"challenge : {Path(args.challenge).resolve()}")
+    print(f"model     : {model_path}")
     print(f"ledger    : {ledger_path(args.data_dir)}")
     print(f"command   : {' '.join(cmd)}")
     return launch(cmd, ddir, args.background)
@@ -418,10 +544,13 @@ def cmd_resume(args: argparse.Namespace) -> int:
         raise SystemExit(f"campaign {args.campaign} is not in {ledger}")
 
     py = require_venv()
+    model_path, _ = require_model_config(getattr(args, "model_config", None))
 
     cmd = [
         str(py),
         str(TIANWEN_ROOT / "run_tianwen.py"),
+        "--config",
+        str(model_path),
         "--data-dir",
         str(ddir),
         "--resume",
@@ -439,6 +568,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         cmd += ["--sync-compute"]
 
     print(f"campaign  : {args.campaign} (was {row[1]})")
+    print(f"model     : {model_path}")
     print(f"ledger    : {ledger}")
     print(f"command   : {' '.join(cmd)}")
     return launch(cmd, ddir, args.background)
@@ -737,11 +867,14 @@ def cmd_doctor_oracles(args: argparse.Namespace) -> int:
 
 def cmd_serve(args: argparse.Namespace) -> int:
     py = require_venv()
+    model_path, _ = require_model_config(getattr(args, "model_config", None))
     ddir = data_dir(args.data_dir)
     ddir.mkdir(parents=True, exist_ok=True)
     cmd = [
         str(py),
         str(TIANWEN_ROOT / "run_tianwen.py"),
+        "--config",
+        str(model_path),
         "--data-dir",
         str(ddir),
         "--serve",
@@ -751,6 +884,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         str(args.port),
     ]
     print(f"Web Console: http://{args.host}:{args.port}/  (ledger={ddir / 'tianwen.sqlite3'})")
+    print(f"model      : {model_path}")
     return subprocess.run(cmd, cwd=str(TIANWEN_ROOT)).returncode
 
 
@@ -771,12 +905,19 @@ def main() -> int:
         p.add_argument("--data-dir", default=argparse.SUPPRESS, help="ledger directory")
         return p
 
-    add_parser("doctor", "check interpreter, deps, oracle and API key")
+    model_help = (
+        "OpenAI-compatible model profile JSON; falls back to $TIANWEN_MODEL_CONFIG. "
+        "Required: copy assets/model.template.json and fill it in"
+    )
+
+    p_doctor = add_parser("doctor", "check interpreter, deps, oracle and model profile")
+    p_doctor.add_argument("--model-config", default=None, help=model_help)
     p_install = add_parser("install", "create venv and install the vendored source")
     p_install.add_argument("--scientific", action="store_true", help="also install numpy/scipy/z3/pysat")
 
     p_run = add_parser("run", "launch a campaign")
     p_run.add_argument("--challenge", required=True, help="compiled challenge config")
+    p_run.add_argument("--model-config", default=None, help=model_help)
     p_run.add_argument("--guidance", default="", help="operator guidance injected into the kickoff")
     p_run.add_argument("--max-calls", type=int, default=None, help="override max model calls")
     p_run.add_argument("--max-tools", type=int, default=None, help="override max tool calls")
@@ -787,6 +928,7 @@ def main() -> int:
 
     p_resume = add_parser("resume", "continue a stopped campaign")
     p_resume.add_argument("campaign")
+    p_resume.add_argument("--model-config", default=None, help=model_help)
     p_resume.add_argument("--add-calls", type=int, default=0, help="raise the model-call ceiling by N")
     p_resume.add_argument("--add-tools", type=int, default=0, help="raise the tool-call ceiling by N")
     p_resume.add_argument("--guidance", default="", help="message posted to the board before resuming")
@@ -812,6 +954,7 @@ def main() -> int:
     add_parser("doctor-oracles", "prove each bundled oracle rejects empty witnesses")
 
     p_serve = add_parser("serve", "start the local Web Console")
+    p_serve.add_argument("--model-config", default=None, help=model_help)
     p_serve.add_argument("--host", default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8798)
 

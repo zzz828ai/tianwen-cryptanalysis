@@ -50,7 +50,6 @@
   },
   "team": {
     "orchestration": "lead",
-    "lead_model": "glm",
     "lead_max_turns_per_wake": 12,
     "lead_max_empty_wakes": 2,
     "max_active_subagents": 5,

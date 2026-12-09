@@ -1,6 +1,6 @@
 ---
 name: tianwen-cryptanalysis
-description: Runs oracle-certified cryptanalysis campaigns with Tianwen Agent, including post-quantum targets such as LWE and lattice instances, plus block-cipher, hash and ARX challenges. Use when asked to attack or evaluate reduced-round AES, Keccak, RIPEMD-128 or LWE problems, to design a challenge specification with acceptance criteria, to drive a multi-agent search with a pinned verifier, or to verify cryptanalytic claims before publishing them. Covers environment setup, challenge compilation, campaign orchestration, progress monitoring, resumption, and export of verification reports.
+description: Runs oracle-certified cryptanalysis campaigns with Tianwen Agent, including post-quantum targets such as LWE and lattice instances, plus block-cipher, hash and ARX challenges. Use when asked to attack or evaluate reduced-round AES, Keccak, RIPEMD-128 or LWE problems, to design a challenge specification with acceptance criteria, to drive a multi-agent search with a pinned verifier, or to verify cryptanalytic claims before publishing them. Works with any OpenAI-compatible model profile. Covers environment setup, challenge compilation, campaign orchestration, progress monitoring, resumption, and export of verification reports.
 agent_created: true
 ---
 
@@ -50,7 +50,25 @@ dimensions, modulus, error bound), the attack goal, and the complexity bar that 
 a win. If the user cannot state the acceptance criterion, the first task is to derive it
 with them. Read `references/challenge-authoring.md` for the field-by-field contract.
 
-### 1. Check the environment
+### 1. Configure a model profile
+
+The plugin is provider-agnostic: any OpenAI-compatible chat-completions endpoint works,
+cloud or local. Copy `assets/model.template.json`, set `endpoint`, `api_model` and
+`api_key_env`, export the variable named there, then point the plugin at the file:
+
+```bash
+cp skills/tianwen-cryptanalysis/assets/model.template.json model.json
+export TIANWEN_MODEL_CONFIG="$PWD/model.json"
+```
+
+The model-using subcommands (`doctor`, `run`, `resume`, `serve`) also accept
+`--model-config model.json`. Never write the key into the
+profile. For a keyless local endpoint set `"allow_empty_key": true` instead of naming an
+environment variable. There is no implicit provider fallback: the bundled upstream GLM
+profile is only an example, and `doctor` rejects an unedited template while reporting
+which profile it resolved.
+
+### 2. Check the environment
 
 ```bash
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py doctor
@@ -58,11 +76,11 @@ python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py doctor
 
 This reports interpreter version, whether the vendored source is present, whether the
 environment is installed, whether the scientific stack (numpy/scipy/z3/pysat) is
-available, the C++ compiler, `/bin/bash` for POSIX-only execution features, the model
-API key, and the oracle inventory. Resolve anything that fails before spending a model
-call. Missing C++ or `/bin/bash` limits optional capabilities but does not block a
-default campaign; use Linux, macOS or WSL for shell execution, seeded solver gates and
-RSS-guarded runs.
+available, the C++ compiler, `/bin/bash` for POSIX-only execution features, the resolved
+model profile and its credential, and the oracle inventory. Resolve anything that fails
+before spending a model call. Missing C++ or `/bin/bash` limits optional capabilities but
+does not block a default campaign; use Linux, macOS or WSL for shell execution, seeded
+solver gates and RSS-guarded runs.
 
 Install or repair the environment:
 
@@ -71,7 +89,7 @@ python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py install              
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py install --scientific # + numpy/scipy/z3/pysat
 ```
 
-### 2. Compile the challenge
+### 3. Compile the challenge
 
 Write a draft JSON, then let the compiler pin the oracle and fill in defaults:
 
@@ -93,7 +111,7 @@ accepts `{}` will certify fabricated results.
 > through the script below always records the digest of the bytes actually on disk, so it
 > stays correct either way.
 
-### 3. Prove the challenge is solvable
+### 4. Prove the challenge is solvable
 
 Do not skip this. A pinned oracle **ignores your specification** and recomputes expected
 outputs from its own internal ground truth. If your spec's test vectors were written
@@ -114,19 +132,19 @@ To obtain ground truth for a bundled suite, read the oracle script and reproduce
 derives its key, then print the reachable vectors. Never copy vectors from a README and
 assume they match.
 
-### 4. Launch the campaign
+### 5. Launch the campaign
 
 ```bash
-export ZHIPU_API_KEY='...'   # or whichever api_key_env your model profile names
-
+# model profile: TIANWEN_MODEL_CONFIG from step 1, or --model-config
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py run --challenge challenge.json --background
 ```
 
-Useful overrides: `--max-calls`, `--max-tools`, `--parallel`, `--guidance "..."`.
+Useful overrides: `--model-config`, `--max-calls`, `--max-tools`, `--parallel`,
+`--guidance "..."`.
 Add `--allow-shell` only on a trusted machine where solver code must execute, and
 `--enable-web` only when literature search is genuinely needed.
 
-### 5. Monitor without burning context
+### 6. Monitor without burning context
 
 ```bash
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py status --follow
@@ -157,7 +175,7 @@ python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py resume <campaign_id> 
 `--add-calls` / `--add-tools` raise the stored ceiling; `--guidance` posts a message before the
 team wakes. Both are cheaper than a fresh run at the same budget.
 
-### 6. Export the evidence
+### 7. Export the evidence
 
 ```bash
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py report <campaign_id> -o results/report.md
@@ -169,7 +187,7 @@ every verifier receipt, and an explicit scope statement. This is the artifact to
 `--json` the same data is written as machine-readable JSON, which is what you want when
 another tool has to read the receipts rather than a human.
 
-### 7. Optionally watch the console
+### 8. Optionally watch the console
 
 ```bash
 python skills/tianwen-cryptanalysis/scripts/tianwen_ctl.py serve --port 8798
@@ -196,7 +214,8 @@ For the research context — what Wishful Cryptanalysis actually claims, and why
 | Symptom | Cause | Action |
 | --- | --- | --- |
 | `Pinned oracle SHA-256 mismatch` | stale digest in a config | recompile with `compile_challenge.py` |
-| `Missing API key` | `api_key_env` unset | export it; never commit it |
+| `Missing API key` | the profile's `api_key_env` is unset | export it, or use `allow_empty_key` for a local endpoint |
+| model profile rejected | placeholder or missing `endpoint`/`api_model` | copy `assets/model.template.json` and fill it in |
 | `/bin/bash` not found | POSIX-only capability on native Windows | keep shell disabled, or use Linux/macOS/WSL |
 | `budget_exhausted` on `max_model_calls` | target needs more search | `resume <id> --add-calls N`, or split into a curriculum |
 | `idle_converged`, `oracle_passed=0` | team stalled without a win | post guidance, or `resume` with a different framing |
